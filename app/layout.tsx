@@ -1,4 +1,7 @@
 import './globals.css';
-import type {Metadata} from 'next';
-export const metadata:Metadata={title:'Finora — Personal Finance',description:'Kelola keuangan dengan lebih cerdas.'};
-export default function Layout({children}:{children:React.ReactNode}){return <html lang="id"><body>{children}</body></html>}
+import './redesign.css';
+import type {Metadata,Viewport} from 'next';
+import {PwaRegistration} from './pwa';
+export const metadata:Metadata={title:'Finora — Personal Finance',description:'Kelola keuangan dengan lebih cerdas.',manifest:'/manifest.webmanifest',icons:{icon:[{url:'/brand/favicon.png',sizes:'32x32',type:'image/png'},{url:'/brand/logo-192.png',sizes:'192x192',type:'image/png'}],apple:'/brand/apple-touch.png'},appleWebApp:{capable:true,statusBarStyle:'black-translucent',title:'Finora'}};
+export const viewport:Viewport={width:'device-width',initialScale:1,viewportFit:'cover',themeColor:'#121214'};
+export default function Layout({children}:{children:React.ReactNode}){return <html lang="id"><body><PwaRegistration/>{children}</body></html>}
