@@ -24,19 +24,19 @@ function valid(data:any){
  return data.tx.every((t:any)=>ids.get('accounts')!.has(t.account)&&(t.type!=='transfer'||t.to!==t.account&&ids.get('accounts')!.has(t.to)));
 }
 export async function GET(req:NextRequest){
- try{const user=await currentUser(req);if(!user)return json({error:'Silakan login.'},401);const c=await db().connect();try{await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');const {rows}=await c.query('SELECT revision FROM finora_workspaces WHERE user_id=$1',[user.id]);if(!rows.length){await c.query('ROLLBACK');return json({error:'Workspace belum dibuat'},404)}const data:Record<string,unknown>={};for(const k of keys){const r=await c.query('SELECT payload FROM '+MODULES[k]+' WHERE user_id=$1 ORDER BY position,record_id',[user.id]);data[k]=r.rows.map(row=>row.payload)}await c.query('COMMIT');return json({data,revision:rows[0].revision})}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}}catch{return json({error:'Database belum siap.'},503)}
+ if(!process.env.DATABASE_URL)return json({error:'Database belum dikonfigurasi.'},503);const pool=db();try{const user=await currentUser(req,pool);if(!user)return json({error:'Silakan login.'},401);const c=await pool.connect();try{await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');const {rows}=await c.query('SELECT revision FROM finora_workspaces WHERE user_id=$1',[user.id]);if(!rows.length){await c.query('ROLLBACK');return json({error:'Workspace belum dibuat'},404)}const data:Record<string,unknown>={};for(const k of keys){const r=await c.query('SELECT payload FROM '+MODULES[k]+' WHERE user_id=$1 ORDER BY position,record_id',[user.id]);data[k]=r.rows.map(row=>row.payload)}await c.query('COMMIT');return json({data,revision:rows[0].revision})}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}}catch{return json({error:'Database belum siap.'},503)}finally{await pool.end()}
 }
 export async function PUT(req:NextRequest){
  if(!sameOrigin(req))return json({error:'Asal permintaan tidak valid'},403);
- try{
- const user=await currentUser(req);if(!user)return json({error:'Silakan login.'},401);
+ if(!process.env.DATABASE_URL)return json({error:'Database belum dikonfigurasi.'},503);const pool=db();try{
+ const user=await currentUser(req,pool);if(!user)return json({error:'Silakan login.'},401);
  const raw=await req.text();if(raw.length>1000000)return json({error:'Workspace terlalu besar.'},413);
  let body:any;try{body=JSON.parse(raw)}catch{return json({error:'Data tidak valid.'},400)}
  if(!Number.isInteger(body.revision)||body.revision<0||!valid(body.data))return json({error:'Data atau revisi tidak valid.'},400);
- const c=await db().connect();
+ const c=await pool.connect();
  try{await c.query('BEGIN');const result=await c.query('SELECT revision FROM finora_workspaces WHERE user_id=$1 FOR UPDATE',[user.id]);if(!result.rows.length||result.rows[0].revision!==body.revision){await c.query('ROLLBACK');return json({error:'Versi cloud berubah. Muat ulang sebelum menyimpan.'},409)}
  for(const k of keys){await c.query('DELETE FROM '+MODULES[k]+' WHERE user_id=$1',[user.id]);const records=body.data[k];if(records.length)await c.query('INSERT INTO '+MODULES[k]+' (user_id,record_id,position,payload) SELECT $1,x.item->>\'id\',x.ordinality-1,x.item FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS x(item,ordinality)',[user.id,JSON.stringify(records)])}
  const update=await c.query('UPDATE finora_workspaces SET revision=revision+1,updated_at=now() WHERE user_id=$1 RETURNING revision',[user.id]);await c.query('COMMIT');return json({revision:update.rows[0].revision});
  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
- }catch{return json({error:'Tidak berhasil menyimpan ke database.'},503)}
+ }catch{return json({error:'Tidak berhasil menyimpan ke database.'},503)}finally{await pool.end()}
 }

@@ -4,32 +4,32 @@ export const runtime='nodejs';
 export const dynamic='force-dynamic';
 export async function GET(req:NextRequest){
  if(!process.env.DATABASE_URL)return json({configured:false,user:null});
- try{await db().query('SELECT 1 FROM finora_workspaces LIMIT 0');const user=await currentUser(req);return json({configured:true,user:user??null})}catch{return json({configured:false,user:null,error:'Database belum siap'},503)}
+ const pool=db();try{await pool.query('SELECT 1 FROM finora_workspaces LIMIT 0');const user=await currentUser(req,pool);return json({configured:true,user:user??null})}catch{return json({configured:false,user:null,error:'Database belum siap'},503)}finally{await pool.end()}
 }
 export async function POST(req:NextRequest){
  if(!sameOrigin(req))return json({error:'Asal permintaan tidak valid'},403);
  if(!process.env.DATABASE_URL)return json({error:'Database belum dikonfigurasi'},503);
- try{
+ const pool=db();try{
  const raw=await req.text();if(raw.length>8192)return json({error:'Permintaan terlalu besar'},413);let body:any;try{body=JSON.parse(raw)}catch{return json({error:'Data tidak valid'},400)}if(!body||typeof body!=='object')return json({error:'Data tidak valid'},400);const action=body.action;
- if(action==='logout'){const t=req.cookies.get('finora_session')?.value;if(t)await db().query('DELETE FROM finora_sessions WHERE token_hash=$1',[digest(t)]);const res=json({ok:true});sessionCookie(res,'',true);return res}
+ if(action==='logout'){const t=req.cookies.get('finora_session')?.value;if(t)await pool.query('DELETE FROM finora_sessions WHERE token_hash=$1',[digest(t)]);const res=json({ok:true});sessionCookie(res,'',true);return res}
  if(!['register','login'].includes(action))return json({error:'Aksi tidak valid'},400);
  const email=typeof body.email==='string'?body.email.trim().toLowerCase():'',password=body.password;
  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254||typeof password!=='string'||password.length<12||password.length>128)return json({error:'Email valid dan kata sandi 12–128 karakter diperlukan.'},400);
- if(!await throttle('account:'+email))return json({error:'Terlalu banyak percobaan. Coba lagi dalam 15 menit.'},429);
+ if(!await throttle('account:'+email,pool))return json({error:'Terlalu banyak percobaan. Coba lagi dalam 15 menit.'},429);
  let user:{id:string,email:string};
  if(action==='register'){
  const invite=process.env.FINORA_INVITE_CODE;
  if(!invite||typeof body.invite!=='string'||!safeEqual(body.invite,invite))return json({error:'Pendaftaran memerlukan kode undangan yang benar.'},403);
- const id=newId(),hash=await hashPassword(password);const c=await db().connect();
+ const id=newId(),hash=await hashPassword(password);const c=await pool.connect();
  try{await c.query('BEGIN');await c.query('INSERT INTO finora_users(id,email,password_hash) VALUES($1,$2,$3)',[id,email,hash]);await c.query('INSERT INTO finora_workspaces(user_id) VALUES($1)',[id]);await c.query('COMMIT')}catch(e){await c.query('ROLLBACK');if((e as any).code==='23505')return json({error:'Akun tidak dapat dibuat. Silakan login.'},409);throw e}finally{c.release()}
  user={id,email};
  }else{
- const {rows}=await db().query('SELECT id,email,password_hash FROM finora_users WHERE email=$1',[email]);const row=rows[0];
+ const {rows}=await pool.query('SELECT id,email,password_hash FROM finora_users WHERE email=$1',[email]);const row=rows[0];
  // Perform comparable password work for non-existent users.
  const ok=await verifyPassword(password,row?.password_hash||'00000000000000000000000000000000:'+ '0'.repeat(128));
  if(!row||!ok)return json({error:'Email atau kata sandi salah.'},401);
  user={id:row.id,email:row.email};
  }
- const token=await newSession(user.id);const res=json({user});sessionCookie(res,token);return res;
- }catch{return json({error:'Autentikasi belum dapat diproses. Periksa konfigurasi database.'},503)}
+ const token=await newSession(user.id,pool);const res=json({user});sessionCookie(res,token);return res;
+ }catch{return json({error:'Autentikasi belum dapat diproses. Periksa konfigurasi database.'},503)}finally{await pool.end()}
 }
