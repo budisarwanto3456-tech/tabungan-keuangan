@@ -4,11 +4,11 @@ export const runtime='nodejs';
 export const dynamic='force-dynamic';
 export async function GET(req:NextRequest){
  if(!process.env.DATABASE_URL)return json({configured:false,user:null});
- const pool=db();try{await pool.query('SELECT 1 FROM finora_workspaces LIMIT 0');const user=await currentUser(req,pool);return json({configured:true,user:user??null})}catch{return json({configured:false,user:null,error:'Database belum siap'},503)}finally{await pool.end()}
+ const pool=db();try{await pool.query('SELECT 1 FROM finora_workspaces LIMIT 0');const user=await currentUser(req,pool);return json({configured:true,user:user??null})}catch{return json({configured:false,user:null,error:'Layanan akun belum tersedia.'},503)}finally{await pool.end()}
 }
 export async function POST(req:NextRequest){
  if(!sameOrigin(req))return json({error:'Asal permintaan tidak valid'},403);
- if(!process.env.DATABASE_URL)return json({error:'Database belum dikonfigurasi'},503);
+ if(!process.env.DATABASE_URL)return json({error:'Layanan akun belum tersedia.'},503);
  const pool=db();try{
  const raw=await req.text();if(raw.length>8192)return json({error:'Permintaan terlalu besar'},413);let body:any;try{body=JSON.parse(raw)}catch{return json({error:'Data tidak valid'},400)}if(!body||typeof body!=='object')return json({error:'Data tidak valid'},400);const action=body.action;
  if(action==='logout'){const t=req.cookies.get('finora_session')?.value;if(t)await pool.query('DELETE FROM finora_sessions WHERE token_hash=$1',[digest(t)]);const res=json({ok:true});sessionCookie(res,'',true);return res}
@@ -31,5 +31,5 @@ export async function POST(req:NextRequest){
  user={id:row.id,email:row.email};
  }
  const token=await newSession(user.id,pool);const res=json({user});sessionCookie(res,token);return res;
- }catch{return json({error:'Autentikasi belum dapat diproses. Periksa konfigurasi database.'},503)}finally{await pool.end()}
+ }catch{return json({error:'Tidak dapat masuk saat ini. Coba lagi nanti.'},503)}finally{await pool.end()}
 }

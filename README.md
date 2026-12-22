@@ -1,10 +1,10 @@
 # Finora
-Next.js, TypeScript, Tailwind CSS. Run npm ci, npm run dev. Production: npm run build && npm start. Deploy this server-backed version to a Node.js host such as Vercel. The existing static ChatGPT Site is a separate demo deployment.
+Next.js, TypeScript, Tailwind CSS. Run npm ci, npm run dev. Production: npm run build && npm start. Deploy this server-backed version to a Node.js host such as Vercel. 
 
 ## Neon setup
 1. Create a Neon PostgreSQL project. Run neon/001_finora.sql in its SQL editor.
 2. Set DATABASE_URL to a Neon pooled SSL connection string, FINORA_INVITE_CODE to a randomly generated private registration code, and FINORA_APP_ORIGIN to your app origin in hosting secrets. Never expose these variables in NEXT_PUBLIC_* or GitHub.
-3. Go to Pengaturan → Neon Cloud. Register with a unique email, strong password, and invite code. Start with an empty cloud workspace or manually copy local data, then save. Cloud save/load is manual and version-checked. Demo data is never automatically sent.
+3. Open Finora and register with a unique email, strong password, and invite code. New accounts start empty. Changes are saved automatically with revision checks. Legacy browser demo data is removed on startup; legacy local records are left untouched.
 4. Verify using a separate test account that workspaces are isolated, login/logout works, and revision conflicts are rejected. Use HTTPS in production. Email accounts are identifiers only; email verification, password recovery, MFA, account lockout recovery, and production penetration testing remain follow-up work.
 
 The API uses hashed sessions in HttpOnly cookies, scrypt password hashing, origin checks, per-account rate limits, parameterized SQL, per-user query scoping, and transactional revision checks. Module tables store validated JSONB records with relational ownership. Neon schema and API require deployment and live verification; no bank credentials or real money transfer is supported.
@@ -23,7 +23,7 @@ Menu Scan menyediakan dua input terpisah. **Ambil foto struk** menggunakan nativ
 
 ## Smart Notification Center
 - Migration: `neon/002_notifications.sql` creates four additive tables; existing finance tables are unchanged.
-- Notification center requires a Finora Cloud account. Users opt in and choose preferences; demo/local records are never processed.
+- Notification center requires a signed-in Finora account. Users opt in and choose preferences.
 - Scheduled worker: `worker-entry.ts`, Cron Trigger `0 1 * * *` (08:00 WIB daily). Reads saved cloud records, deduplicates reminders by event key, and sends at most one general push per device/day. The bounded scheduler is designed for the current small personal workspace (8 enabled accounts and 5 device deliveries per run); expand with pagination/queues if serving many accounts.
 - The browser requests permission only when the user taps **Aktifkan notifikasi HP**. VAPID key pair is generated once server-side and kept in Neon; only the public key is exposed. The push endpoint is restricted to recognized push providers. Push carries no private payload: the device displays a generic reminder, and the authenticated inbox contains details. A provider accepting a push does not prove display on the device.
 - Android requires a compatible browser; iOS requires home-screen installation and push support. The built-in **Kirim tes** button sends a real push after device registration (rate limited).
@@ -31,6 +31,6 @@ Menu Scan menyediakan dua input terpisah. **Ambil foto struk** menggunakan nativ
 - Gajian defaults to the first of the month when enabled; weekly summary is rule-based, no external AI call. Notification schedule uses WIB and only saved cloud records. Disabled preferences stop new account notifications; existing inbox entries remain.
 
 ## Mobile & onboarding
-- Pengguna baru melihat lima slide pengenalan sebelum login. Sesi cloud yang masih aktif langsung memuat workspace Neon. Mode demo dipilih secara eksplisit dan dipisahkan dari akun asli.
-- Beranda mobile hanya menampilkan saldo, pemasukan/pengeluaran, fitur lain, dan arus kas. Menu Scan memuat OCR, catat manual (pemasukan/pengeluaran/transfer), dan pemilih periode laporan. Riwayat transaksi menampilkan semua tanggal dan dapat dibuka untuk edit atau hapus. Pengaturan berisi privasi saldo, tema, notifikasi, serta kontrol data/simpan cloud.
+- Pengguna baru melihat lima slide pengenalan sebelum login. Sesi cloud yang masih aktif langsung memuat workspace Neon. Tidak ada mode demo atau akses tamu.
+- Beranda mobile hanya menampilkan saldo, pemasukan/pengeluaran, fitur lain, dan arus kas. Menu Scan memuat OCR, catat manual (pemasukan/pengeluaran/transfer), dan pemilih periode laporan. Riwayat transaksi menampilkan semua tanggal dan dapat dibuka untuk edit atau hapus. Pengaturan berisi privasi saldo, tema, notifikasi, serta kontrol akun dan penyimpanan.
 - Lima ilustrasi WebP orisinal digunakan ulang pada rotasi login dan onboarding.
