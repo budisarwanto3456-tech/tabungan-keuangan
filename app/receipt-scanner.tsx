@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
-import {ScanLine,Check,LoaderCircle,FileImage} from 'lucide-react';
+import {ScanLine,Check,LoaderCircle,FileImage,Camera} from 'lucide-react';
 import type {Worker} from 'tesseract.js';
 import {parseReceipt} from '../lib/receipt';
 type Draft={name:string;amount?:number;date?:string};
@@ -26,7 +26,12 @@ export default function ReceiptScanner({onDraft}:{onDraft:(d:Draft)=>void}){
  }
  const draft=parseReceipt(text);
  return <section className="card scanner-card"><div className="card-head"><div><h3><ScanLine size={19}/> Scan struk</h3><p>OCR lokal · Bahasa Indonesia & Inggris</p></div></div>
-  <label className="ocr-upload"><FileImage size={24}/><strong>{filename||'Pilih foto struk'}</strong><small>JPG, PNG, WebP · maksimal 8 MB</small><input aria-label="Pilih foto struk" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={e=>{void scan(e.target.files?.[0]);e.target.value=''}}/></label>
+  <div className="ocr-source-grid">
+   <label className={'ocr-upload ocr-camera'+(busy?' ocr-disabled':'')}><Camera size={25} aria-hidden="true"/><strong>Ambil foto struk</strong><small>Kamera HP</small><input aria-label="Ambil foto struk dengan kamera" type="file" accept="image/*" capture="environment" disabled={busy} onChange={e=>{void scan(e.target.files?.[0]);e.target.value=''}}/></label>
+   <label className={'ocr-upload'+(busy?' ocr-disabled':'')}><FileImage size={25} aria-hidden="true"/><strong>Pilih dari galeri</strong><small>Foto tersimpan</small><input aria-label="Pilih foto struk dari galeri" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={e=>{void scan(e.target.files?.[0]);e.target.value=''}}/></label>
+  </div>
+  <p className="note ocr-source-note">JPG, PNG, WebP · maksimal 8 MB. Kamera belakang digunakan jika didukung HP dan browser; di desktop pemilih file dapat muncul.</p>
+  {filename&&<p className="ocr-filename"><FileImage size={15} aria-hidden="true"/> <span>{filename}</span></p>}
   <p className="note">Foto dan teks tidak dikirim ke server. Mesin OCR diunduh dari Finora saat pertama digunakan.</p>
   {busy&&<p role="status"><LoaderCircle size={16} className="ocr-spin"/> {status}</p>}
   {!busy&&status&&<p role="status" className="note">{status}</p>}

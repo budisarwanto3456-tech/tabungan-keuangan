@@ -17,3 +17,6 @@ This version uses OpenNext with request-scoped Neon WebSocket pools. On Cloudfla
 - Binding `AI` dideklarasikan di `wrangler.jsonc` dan `/api/ai` memeriksa keberadaannya. Gunakan model Llama 3.1 8B FP8 Fast. Analisis memerlukan sesi login dan tindakan eksplisit pengguna; hanya agregat rasio, kategori generik, dan skor dikirim, bukan nama, struk, rekening atau nominal asli.
 - Maksimal 5 permintaan per pengguna dan 30 per aplikasi per hari UTC; Workers AI sendiri juga memiliki batas paket. Tidak mengaktifkan paket berbayar. Analisis berbasis aturan tetap tersedia jika layanan AI gagal atau kuota habis.
 - Uji pemindaian pada desktop/mobile dan satu akun uji sebelum menggunakan data pribadi. Status binding terdeteksi tidak menjamin model berhasil melakukan inferensi.
+
+### Foto struk dari kamera
+Menu Transaksi dan Smart insight menyediakan dua input terpisah. **Ambil foto struk** menggunakan native HTML capture (kamera belakang pada perangkat yang mendukung), sedangkan **Pilih dari galeri** memilih foto yang sudah disimpan. Browser desktop atau perangkat yang tidak mendukung capture dapat menampilkan pemilih file. Kedua jalur menggunakan pemindaian lokal yang sama; format JPG, PNG, WebP hingga 8 MB, dengan review draft sebelum simpan.
