@@ -19,7 +19,7 @@ This version uses OpenNext with request-scoped Neon WebSocket pools. On Cloudfla
 - Uji pemindaian pada desktop/mobile dan satu akun uji sebelum menggunakan data pribadi. Status binding terdeteksi tidak menjamin model berhasil melakukan inferensi.
 
 ### Foto struk dari kamera
-Menu Transaksi dan Smart insight menyediakan dua input terpisah. **Ambil foto struk** menggunakan native HTML capture (kamera belakang pada perangkat yang mendukung), sedangkan **Pilih dari galeri** memilih foto yang sudah disimpan. Browser desktop atau perangkat yang tidak mendukung capture dapat menampilkan pemilih file. Kedua jalur menggunakan pemindaian lokal yang sama; format JPG, PNG, WebP hingga 8 MB, dengan review draft sebelum simpan.
+Menu Scan menyediakan dua input terpisah. **Ambil foto struk** menggunakan native HTML capture (kamera belakang pada perangkat yang mendukung), sedangkan **Pilih dari galeri** memilih foto yang sudah disimpan. Browser desktop atau perangkat yang tidak mendukung capture dapat menampilkan pemilih file. Kedua jalur menggunakan pemindaian lokal yang sama; format JPG, PNG, WebP hingga 8 MB, dengan review draft sebelum simpan.
 
 ## Smart Notification Center
 - Migration: `neon/002_notifications.sql` creates four additive tables; existing finance tables are unchanged.
@@ -29,3 +29,8 @@ Menu Transaksi dan Smart insight menyediakan dua input terpisah. **Ambil foto st
 - Android requires a compatible browser; iOS requires home-screen installation and push support. The built-in **Kirim tes** button sends a real push after device registration (rate limited).
 - To run rule/signature tests: `node scripts/test-notifications.mjs`. Build: `npm run build:cloudflare`; validation: `npx wrangler deploy --dry-run`.
 - Gajian defaults to the first of the month when enabled; weekly summary is rule-based, no external AI call. Notification schedule uses WIB and only saved cloud records. Disabled preferences stop new account notifications; existing inbox entries remain.
+
+## Mobile & onboarding
+- Pengguna baru melihat lima slide pengenalan sebelum login. Sesi cloud yang masih aktif langsung memuat workspace Neon. Mode demo dipilih secara eksplisit dan dipisahkan dari akun asli.
+- Beranda mobile hanya menampilkan saldo, pemasukan/pengeluaran, fitur lain, dan arus kas. Menu Scan memuat OCR, catat manual (pemasukan/pengeluaran/transfer), dan pemilih periode laporan. Riwayat transaksi menampilkan semua tanggal dan dapat dibuka untuk edit atau hapus. Pengaturan berisi privasi saldo, tema, notifikasi, serta kontrol data/simpan cloud.
+- Lima ilustrasi WebP orisinal digunakan ulang pada rotasi login dan onboarding.

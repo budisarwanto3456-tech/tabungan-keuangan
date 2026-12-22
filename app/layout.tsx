@@ -1,5 +1,6 @@
 import './globals.css';
 import './redesign.css';
+import './mobile-refresh.css';
 import type {Metadata,Viewport} from 'next';
 import {PwaRegistration} from './pwa';
 export const metadata:Metadata={title:'Finora — Personal Finance',description:'Kelola keuangan dengan lebih cerdas.',manifest:'/manifest.webmanifest',icons:{icon:[{url:'/brand/favicon.png',sizes:'32x32',type:'image/png'},{url:'/brand/logo-192.png',sizes:'192x192',type:'image/png'}],apple:'/brand/apple-touch.png'},appleWebApp:{capable:true,statusBarStyle:'black-translucent',title:'Finora'}};
