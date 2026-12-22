@@ -20,3 +20,12 @@ This version uses OpenNext with request-scoped Neon WebSocket pools. On Cloudfla
 
 ### Foto struk dari kamera
 Menu Transaksi dan Smart insight menyediakan dua input terpisah. **Ambil foto struk** menggunakan native HTML capture (kamera belakang pada perangkat yang mendukung), sedangkan **Pilih dari galeri** memilih foto yang sudah disimpan. Browser desktop atau perangkat yang tidak mendukung capture dapat menampilkan pemilih file. Kedua jalur menggunakan pemindaian lokal yang sama; format JPG, PNG, WebP hingga 8 MB, dengan review draft sebelum simpan.
+
+## Smart Notification Center
+- Migration: `neon/002_notifications.sql` creates four additive tables; existing finance tables are unchanged.
+- Notification center requires a Finora Cloud account. Users opt in and choose preferences; demo/local records are never processed.
+- Scheduled worker: `worker-entry.ts`, Cron Trigger `0 1 * * *` (08:00 WIB daily). Reads saved cloud records, deduplicates reminders by event key, and sends at most one general push per device/day. The bounded scheduler is designed for the current small personal workspace (8 enabled accounts and 5 device deliveries per run); expand with pagination/queues if serving many accounts.
+- The browser requests permission only when the user taps **Aktifkan notifikasi HP**. VAPID key pair is generated once server-side and kept in Neon; only the public key is exposed. The push endpoint is restricted to recognized push providers. Push carries no private payload: the device displays a generic reminder, and the authenticated inbox contains details. A provider accepting a push does not prove display on the device.
+- Android requires a compatible browser; iOS requires home-screen installation and push support. The built-in **Kirim tes** button sends a real push after device registration (rate limited).
+- To run rule/signature tests: `node scripts/test-notifications.mjs`. Build: `npm run build:cloudflare`; validation: `npx wrangler deploy --dry-run`.
+- Gajian defaults to the first of the month when enabled; weekly summary is rule-based, no external AI call. Notification schedule uses WIB and only saved cloud records. Disabled preferences stop new account notifications; existing inbox entries remain.
