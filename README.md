@@ -11,3 +11,9 @@ The API uses hashed sessions in HttpOnly cookies, scrypt password hashing, origi
 
 ## Cloudflare Workers
 This version uses OpenNext with request-scoped Neon WebSocket pools. On Cloudflare Workers, import the GitHub repo `budisarwanto3456-tech/tabungan-keuangan`, build with `npm run build:cloudflare`, deploy with `npx wrangler deploy`, and add the runtime secrets `DATABASE_URL` and `FINORA_INVITE_CODE` in Settings > Variables and Secrets. Set `FINORA_APP_ORIGIN` to the final HTTPS Worker URL. Never put credentials in the Git repo or build variables exposed to browser code. A Next.js static export is not the production deployment. Test auth, workspace save/load and CPU/connection limits before entering real financial data.
+
+## OCR lokal dan Cloudflare Workers AI
+- Tesseract.js berjalan pada browser dan memuat worker, WebAssembly, serta model Indonesia/Inggris dari aset satu origin yang dibuat oleh `npm run prepare:ocr` sebelum build. Tidak ada upload foto dan tidak perlu API key. Hasil OCR membuka draft; pengguna harus memeriksa tanggal, nominal, kategori, dan rekening sebelum simpan.
+- Binding `AI` dideklarasikan di `wrangler.jsonc` dan `/api/ai` memeriksa keberadaannya. Gunakan model Llama 3.1 8B FP8 Fast. Analisis memerlukan sesi login dan tindakan eksplisit pengguna; hanya agregat rasio, kategori generik, dan skor dikirim, bukan nama, struk, rekening atau nominal asli.
+- Maksimal 5 permintaan per pengguna dan 30 per aplikasi per hari UTC; Workers AI sendiri juga memiliki batas paket. Tidak mengaktifkan paket berbayar. Analisis berbasis aturan tetap tersedia jika layanan AI gagal atau kuota habis.
+- Uji pemindaian pada desktop/mobile dan satu akun uji sebelum menggunakan data pribadi. Status binding terdeteksi tidak menjamin model berhasil melakukan inferensi.

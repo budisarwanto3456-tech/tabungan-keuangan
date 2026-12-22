@@ -15,5 +15,8 @@
   },
   "workers_dev": true,
   "preview_urls": false,
-  "keep_vars": true
+  "keep_vars": true,
+  "ai": {
+    "binding": "AI"
+  }
 }

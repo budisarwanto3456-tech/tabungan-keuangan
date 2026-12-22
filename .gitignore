@@ -8,3 +8,5 @@ out
 .open-next/
 .wrangler/
 .dev.vars*
+
+/public/ocr/

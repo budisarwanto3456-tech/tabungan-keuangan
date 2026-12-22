@@ -1,1 +1,35 @@
-{"name":"finora","version":"1.0.0","private":true,"scripts":{"dev":"next dev","build":"next build","start":"next start","build:cloudflare":"opennextjs-cloudflare build","deploy:cloudflare":"opennextjs-cloudflare build && wrangler deploy","preview:cloudflare":"opennextjs-cloudflare build && wrangler dev"},"dependencies":{"@neondatabase/serverless":"^1.2.2","@opennextjs/cloudflare":"^1.21.2","lucide-react":"^0.468.0","next":"^15.5.31","react":"19.1.0","react-dom":"19.1.0"},"devDependencies":{"@types/node":"^22.10.0","@types/react":"^19.0.0","@types/react-dom":"^19.0.0","autoprefixer":"^10.4.20","postcss":"^8.4.49","tailwindcss":"^3.4.17","typescript":"^5.7.2","wrangler":"^4.176.2"}}
+{
+  "name": "finora",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "npm run prepare:ocr && next dev",
+    "build": "npm run prepare:ocr && next build",
+    "start": "next start",
+    "build:cloudflare": "npm run prepare:ocr && opennextjs-cloudflare build",
+    "deploy:cloudflare": "npm run prepare:ocr && opennextjs-cloudflare build && wrangler deploy",
+    "preview:cloudflare": "npm run prepare:ocr && opennextjs-cloudflare build && wrangler dev",
+    "prepare:ocr": "node scripts/prepare-ocr.mjs"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
+    "@opennextjs/cloudflare": "^1.21.2",
+    "@tesseract.js-data/eng": "1.0.0",
+    "@tesseract.js-data/ind": "1.0.0",
+    "lucide-react": "^0.468.0",
+    "next": "^15.5.31",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "tesseract.js": "7.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.7.2",
+    "wrangler": "^4.176.2"
+  }
+}
