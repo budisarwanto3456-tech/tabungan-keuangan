@@ -12,7 +12,7 @@ const slides=[
 type Props={onboard:boolean;finish:()=>void;email:string;setEmail:(v:string)=>void;password:string;setPassword:(v:string)=>void;invite:string;setInvite:(v:string)=>void;register:boolean;setRegister:(v:boolean)=>void;busy:boolean;configured:boolean;message:string;submit:()=>void;replay:()=>void;retry?:()=>void};
 export default function AuthScreen(p:Props){
  const [index,setIndex]=useState(0),[visible,setVisible]=useState(false);const start=useRef(0);
- useEffect(()=>{if(p.onboard)return;setIndex(0);if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;const timer=setInterval(()=>setIndex(i=>(i+1)%slides.length),4300);return()=>clearInterval(timer)},[p.onboard]);
+ useEffect(()=>{if(p.onboard)return;setIndex(0);if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;const timer=setInterval(()=>{if(document.hidden||document.activeElement?.matches('input,textarea,select'))return;setIndex(i=>(i+1)%slides.length)},4300);return()=>clearInterval(timer)},[p.onboard]);
  const slide=slides[index];
  return <div className={'auth-screen '+(p.onboard?'onboarding':'login-screen')}>
  <div className="auth-art" onTouchStart={e=>{start.current=e.touches[0].clientX}} onTouchEnd={e=>{if(!p.onboard)return;const diff=e.changedTouches[0].clientX-start.current;if(Math.abs(diff)>40)setIndex(i=>Math.max(0,Math.min(slides.length-1,i+(diff<0?1:-1))))}}>

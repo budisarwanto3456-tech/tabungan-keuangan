@@ -1,0 +1,29 @@
+/* Solid frosted surfaces retain Finora's finish without repainting live blur on scroll. */
+.app{background:radial-gradient(ellipse at 95% 0%,#d3f7af80,transparent 72%) top right/100% 480px no-repeat,var(--bg);--card:#fafbf9;--line:#e5e9e3;--shadow:0 2px 7px #1928190a}
+.app.dark{background:radial-gradient(ellipse at 95% 0%,#a6f3000b,transparent 75%) top right/100% 440px no-repeat,var(--bg);--card:#242427;--line:#333338;--shadow:0 2px 7px #0002}
+.app .sidebar,.app .topbar,.app .card,.app .stat,.app .modal,.app .btn:not(.primary),.app .workspace,.app .bottom-nav,.app .modal-backdrop{backdrop-filter:none;-webkit-backdrop-filter:none}
+.app .card,.app .stat{box-shadow:0 2px 7px #19281909,inset 0 1px 0 #ffffff52}
+.app.dark .card,.app.dark .stat{box-shadow:0 2px 7px #0002,inset 0 1px 0 #ffffff08}
+.app .primary-stat,.app .safe-card{box-shadow:0 4px 12px #79aa0025}
+.primary-stat:before,.safe-card:before,.primary-stat:after,.safe-card:after{filter:none}
+.app .bottom-nav{background:#fcfdfa;border:1px solid #e5e9e3;box-shadow:0 4px 16px #18251e20}
+.app.dark .bottom-nav{background:#28282d;border-color:#39393f;box-shadow:0 4px 14px #0005}
+.app .bottom-nav .scan-tab span{box-shadow:0 4px 10px #80b80035}
+.app .bottom-nav .scan-tab.active span{box-shadow:0 0 0 2px #88ca00,0 4px 10px #80b80035}
+.app button:hover{filter:none}
+.app .wallet-stack{touch-action:pan-y pinch-zoom}
+.tx-pagination{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font-size:12px;color:var(--sub)}
+.tx-pagination .btn{min-width:0;white-space:nowrap;padding:8px;font-size:12px}
+.tx-pagination .btn:disabled{opacity:.4;cursor:default}
+.feature-loading{min-height:120px;display:grid;place-items:center;color:var(--sub)}
+/* Only defer independent repeatable cards, never active dialogs or form controls. */
+@supports(content-visibility:auto){.item-grid .item-card{content-visibility:auto;contain-intrinsic-size:auto 215px}.wallet-expanded .wallet-card,.wallet-desktop .wallet-card{content-visibility:auto;contain-intrinsic-size:auto 190px}}
+@media(max-width:760px){.app .sidebar{box-shadow:none}.app .modal{box-shadow:0 6px 22px #0002}.app .quick-actions button>span{box-shadow:inset 0 1px 0 #ffffff40}.app .wallet-card,.app .wallet-peek{box-shadow:0 4px 12px #0002,inset 0 1px 0 #ffffff30}}
+/* Transform-only scanning and sound visualizers avoid layout recalculation each frame. */
+.scanner-overlay i{top:4%;animation:scan-transform 2.5s ease-in-out infinite}
+@keyframes scan-transform{0%,100%{transform:translateY(0)}50%{transform:translateY(var(--scan-distance,195px))}}
+.voice-wave i{height:30px;transform:scaleY(.35)}.listening .voice-wave i{animation:voice-transform .8s ease-in-out infinite alternate}
+@keyframes voice-transform{0%{transform:scaleY(.23)}100%{transform:scaleY(1)}}
+.voice-stage.listening .voice-mic{animation:none;outline:6px solid #a6f32933}
+@media(min-width:601px){.scanner-overlay i{--scan-distance:205px}}
+@media(prefers-reduced-motion:reduce){.scanner-overlay i,.listening .voice-wave i{animation:none}}
