@@ -59,7 +59,7 @@ export default function ReceiptScanner({onDraft,onRecord,accounts,today}:Props){
  const eligible=!busy&&!corrected&&automaticReceipt(draft,confidence,today);
  const bank=draft.type==='income'?draft.destination:draft.source;
  const suggested=accounts.filter(a=>bank?a.name.trim().toUpperCase().replace(/^BANK\s+/,'')===bank:draft.payment==='Tunai'?a.type==='Cash':false);
- function record(){if(!account||!eligible||!draft.type||postLock.current)return;postLock.current=true;const failure=onRecord(draft,account);if(failure){postLock.current=false;setError(failure)}}
+ function record(id:string){if(!id||!eligible||!draft.type||postLock.current)return;postLock.current=true;setError('');const failure=onRecord(draft,id);if(failure){postLock.current=false;setAccount('');setError(failure)}}
  return <section className="card scanner-card scanner-v2">
  <div className="scan-title"><div className="scan-symbol"><ScanLine size={24}/></div><div><h3>Scan dokumen</h3><p>Struk belanja dan bukti transfer</p></div></div>
  <div className="ocr-source-grid">
@@ -73,12 +73,13 @@ export default function ReceiptScanner({onDraft,onRecord,accounts,today}:Props){
  {text&&!busy&&<div className="scan-result">
  <div className="scan-result-header"><strong>Hasil pembacaan</strong><span>{draft.digital?'Bukti transfer':'Struk belanja'}</span></div>
  <div className="mini-grid"><div className="mini-metric"><span>Nominal</span><strong>{draft.amount?'Rp'+draft.amount.toLocaleString('id-ID'):'Perlu diisi'}</strong></div><div className="mini-metric"><span>Tanggal</span><strong>{draft.date||'Periksa ulang'}</strong></div></div>
- <p><strong>{draft.name}</strong></p>{draft.digital&&<div className="scan-bank"><span>Pengirim <strong>{draft.source||'Periksa'}</strong></span><ArrowRight size={16}/><span>Penerima <strong>{draft.destination||'Periksa'}</strong></span></div>}
+ <p><strong>{draft.name}</strong></p>{draft.detail&&<p style={{overflowWrap:'anywhere'}}>{draft.detail}</p>}<div className="mini-grid"><div className="mini-metric"><span>Jenis</span><strong>{draft.type==='expense'?'Pengeluaran':draft.type==='income'?'Pemasukan':'Periksa arah dana'}</strong></div><div className="mini-metric"><span>Kategori</span><strong>{draft.type==='income'?'Lainnya':draft.category}</strong></div></div>{draft.digital&&<div className="scan-bank"><span>Pengirim <strong>{draft.source||'Periksa'}</strong></span><ArrowRight size={16}/><span>Penerima <strong>{draft.destination||'Periksa'}</strong></span></div>}
  {draft.digital&&!parsed.type&&<label>Jenis transaksi<select value={direction} onChange={e=>{setDirection(e.target.value as typeof direction);setAccount('')}}><option value="">Pilih arah dana</option><option value="expense">Pengeluaran</option><option value="income">Pemasukan</option></select></label>}
- {eligible&&accounts.length>0&&draft.type?<><label>Rekening<select value={account} onChange={e=>setAccount(e.target.value)}><option value="">Pilih rekening</option>{accounts.map(a=><option key={a.id} value={a.id}>{a.name}{suggested.length===1&&suggested[0].id===a.id?' · Saran':''}</option>)}</select></label><button className="btn primary scan-main" disabled={!account} onClick={record}><Check size={18}/> Catat transaksi</button></>:<p className="note">{draft.blocked?'Status transaksi belum berhasil. Jangan catat sebagai transaksi selesai.':!draft.type?'Pilih arah dana dari bukti transfer.':'Periksa nominal, tanggal, dan rekening sebelum mencatat.'}</p>}
+ {eligible&&accounts.length>0&&draft.type?<><label>{draft.type==='income'?'Dana masuk ke':'Sumber dana (pilih untuk langsung mencatat)'}<select value={account} onChange={e=>{const id=e.target.value;setAccount(id);record(id)}}><option value="">Pilih bank, e-wallet atau cash</option>{['Bank','E-wallet','Cash'].map(type=><optgroup key={type} label={type}>{accounts.filter(a=>a.type===type).map(a=><option key={a.id} value={a.id}>{a.name}{suggested.length===1&&suggested[0].id===a.id?' · Saran':''}</option>)}</optgroup>)}</select></label><p className="note">Memilih sumber dana langsung mencatat transaksi.</p></>:<p className="note">{draft.blocked?'Status transaksi belum berhasil. Jangan catat sebagai transaksi selesai.':!draft.type?'Pilih arah dana dari bukti transfer.':'Periksa nominal, tanggal, dan rekening sebelum mencatat.'}</p>}
  <details><summary>Periksa teks hasil OCR</summary><textarea aria-label="Teks hasil OCR" rows={5} value={text} onChange={e=>{setText(e.target.value.slice(0,12000));setCorrected(true);setError('')}}/></details>
  <button className="btn scan-main" onClick={()=>onDraft(draft)}><Check size={17}/> Buka draft & koreksi</button>
  </div>}
  <div className="scan-privacy"><ShieldCheck size={17}/><span>Foto diproses di perangkat, tidak diunggah. JPG, PNG, WebP · maks. 8 MB.</span></div>
  </section>
 }
+
