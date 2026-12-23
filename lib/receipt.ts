@@ -20,6 +20,15 @@ export function parseReceipt(text:string){
   return [parsed];
  });
  if(candidates.length&&candidates[0]!==undefined&&candidates.every(v=>v===candidates[0]))amount=candidates[0];
+ // A damaged bank total label may still be followed by a sole rupiah value
+ // before the reference and sender/destination blocks. Never use account numbers.
+ if(amount===undefined&&!candidates.some(v=>v!==undefined)&&/transaksi\s+berhasil|sumber\s+dana|bukti\s+transfer/i.test(text)){
+  const end=lines.findIndex(l=>/^(?:no\.?\s*ref|nomor\s+referensi|sumber\s+dana|pengirim|tujuan)\b/i.test(l));
+  const head=lines.slice(0,end<0?Math.min(10,lines.length):end);
+  const values=head.flatMap(l=>{const m=l.match(/^rp\.?\s*([\d.,]+)\s*$/i);const n=m?receiptAmount(m[1]):undefined;return n?[n]:[]});
+  if(values.length===1)amount=values[0];
+ }
+
  let date:string|undefined;
  const dates=new Set<string>();
  const addDate=(y:number,mo:number,d:number)=>{

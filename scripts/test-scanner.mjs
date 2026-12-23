@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+const {outputFiles}=await build({stdin:{contents:"export * from './lib/receipt';export * from './lib/quick-entry';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
+const {parseReceipt,parseQuickEntry}=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].contents).toString('base64'));
+const bank=parseReceipt('Transaksi Berhasil\n23 Desember 2026, 09:30 WIB\notal Transak\nRp123.450\nNo. Ref 1234567890\nSumber Dana\nBANK BRI\nTujuan\nBANK BCA');
+assert.equal(bank.amount,123450);assert.equal(bank.date,'2026-12-23');assert.equal(bank.type,undefined);
+assert.equal(parseReceipt('Transaksi Berhasil\nRp123.450\nRp12.000\nNo. Ref 123').amount,undefined);
+assert.equal(parseReceipt('Transaksi Berhasil\nNo. Ref 123\nSumber Dana\n123456789').amount,undefined);
+assert.equal(parseReceipt('TOKO DUMMY\n23/12/2026\nTOTAL 14.500\nBayar 20.000\nKembali 5.500').amount,14500);
+assert.equal(parseQuickEntry('kopi lima ribu rupiah').amount,5000);
+assert.equal(parseQuickEntry('makan 25 ribu').amount,25000);
+assert.equal(parseQuickEntry('gaji dua juta').type,'income');
+assert.equal(parseQuickEntry('beli 2,5 juta').amount,2500000);
+assert.equal(parseQuickEntry('kopi tanpa nominal'),null);
+console.log('Scanner and voice regression checks passed.');
