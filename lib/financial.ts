@@ -1,0 +1,106 @@
+// Shared financial invariants for both UI and workspace API. No database dependency.
+export const MODULE_KEYS=['accounts','tx','goals','budgets','debts','assets','events','wish'] as const;
+export const EXPENSE_CATEGORIES=['Makanan & Minuman','Transportasi','Belanja','Tagihan','Kesehatan','Hiburan','Pendidikan','Lainnya'] as const;
+const INCOME_CATEGORIES=['Gaji','Bonus','Freelance','Usaha','Lainnya'];
+const LIMIT=100_000_000_000_000;
+type Row=Record<string,any>;
+type Workspace=Record<(typeof MODULE_KEYS)[number],Row[]>;
+const object=(v:any):v is Row=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+const str=(v:any,max=200)=>typeof v==='string'&&v.trim().length>0&&v.length<=max;
+const money=(v:any,min=0)=>Number.isSafeInteger(v)&&v>=min&&v<=LIMIT;
+export function validDate(v:any):boolean{
+ if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;
+ const d=new Date(v+'T00:00:00Z');
+ return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===v;
+}
+export function canonical(v:any):string{
+ if(v===null||typeof v!=='object')return JSON.stringify(v)??'null';
+ if(Array.isArray(v))return '['+v.map(canonical).join(',')+']';
+ return '{'+Object.keys(v).filter(k=>v[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}';
+}
+export const sameRecord=(a:any,b:any)=>canonical(a)===canonical(b);
+export function balances(data:Workspace):Map<string,number>{
+ const result=new Map<string,number>(data.accounts.map(a=>[a.id,a.initial]));
+ for(const t of data.tx){
+  if(result.has(t.account))result.set(t.account,result.get(t.account)!+(t.type==='income'?t.amount:-t.amount));
+  if(t.type==='transfer'&&result.has(t.to))result.set(t.to,result.get(t.to)!+t.amount);
+ }
+ return result;
+}
+export function validateWorkspace(data:any,previous?:Workspace):string|null{
+ if(!object(data))return 'Data tidak valid.';
+ const ws=data as Workspace;
+ const ids=new Map<string,Set<string>>();
+ for(const k of MODULE_KEYS){
+  const list=ws[k];if(!Array.isArray(list)||list.length>5000)return 'Jumlah catatan tidak valid.';
+  const seen=new Set<string>();ids.set(k,seen);
+  const old=new Map((previous?.[k]||[]).map(x=>[x.id,x]));
+  let sum=0;
+  for(const x of list){
+   if(!object(x)||!str(x.id,128)||seen.has(x.id)||!str(x.name))return 'Nama atau ID catatan tidak valid.';
+   seen.add(x.id);
+   const unchanged=old.has(x.id)&&sameRecord(x,old.get(x.id));
+   // Existing legacy records may be left untouched while fixing other records.
+   // New and changed records must meet the current validation contract.
+   if(k==='accounts'){
+    if(!money(x.initial)&&!unchanged)return 'Saldo awal harus berupa Rupiah bulat, minimal nol.';
+    if(!unchanged&&(!['Bank','E-wallet','Cash'].includes(x.type)||!str(x.color,30)))return 'Jenis atau warna rekening tidak valid.';
+    sum+=x.initial;
+   }else{
+    if(!money(x.amount,k==='goals'?0:1)&&!unchanged)return 'Nominal harus berupa Rupiah bulat dalam batas yang diizinkan.';
+    sum+=x.amount;
+   }
+   if(unchanged)continue;
+   if(k==='tx'){
+    if(!['income','expense','transfer'].includes(x.type)||!validDate(x.date))return 'Jenis atau tanggal transaksi tidak valid.';
+    if(x.type==='expense'&&!EXPENSE_CATEGORIES.includes(x.category))return 'Kategori pengeluaran tidak valid.';
+    if(x.type==='income'&&!INCOME_CATEGORIES.includes(x.category))return 'Kategori pemasukan tidak valid.';
+    if(x.type==='transfer'&&x.category!=='Transfer')return 'Kategori transfer tidak valid.';
+   }
+   if(k==='goals'&&(!money(x.target,1)||x.target<x.amount))return 'Target tabungan harus minimal sebesar dana terkumpul.';
+   if(k==='budgets'&&!EXPENSE_CATEGORIES.includes(x.name))return 'Kategori anggaran tidak valid.';
+   if(k==='debts'&&!['Utang','Piutang'].includes(x.category))return 'Jenis utang atau piutang tidak valid.';
+   if(k==='events'&&!['Tagihan','Langganan'].includes(x.category))return 'Jenis jadwal tidak valid.';
+   if(['debts','events','wish'].includes(k)&&!validDate(x.date))return 'Tanggal catatan tidak valid.';
+   if(x.category!==undefined&&x.category!==''&&!str(x.category))return 'Kategori tidak valid.';
+  }
+  if(!Number.isFinite(sum)||Math.abs(sum)>LIMIT)return 'Jumlah nominal seluruh catatan melebihi batas.';
+ }
+ const accountIds=ids.get('accounts')!;
+ if(ws.tx.some(t=>!accountIds.has(t.account)||(t.type==='transfer'&&(t.to===t.account||!accountIds.has(t.to)))))return 'Rekening transaksi atau tujuan transfer tidak valid.';
+ const names=new Set<string>();
+ for(const b of ws.budgets){if(names.has(b.name))return 'Kategori ini sudah memiliki anggaran.';names.add(b.name)}
+ const next=balances(ws),before=previous?balances(previous):new Map<string,number>();
+ for(const a of ws.accounts){
+  const n=next.get(a.id)!;
+  if(!Number.isFinite(n)||Math.abs(n)>LIMIT)return 'Saldo rekening melebihi batas.';
+  // Existing deficits can be repaired without blocking unrelated operations; never worsen them.
+  if(n<Math.min(0,before.get(a.id)||0))return 'Saldo rekening "'+a.name+'" tidak mencukupi setelah perubahan.';
+ }
+ const allocation=(d:Workspace)=>d.goals.reduce((s,x)=>s+x.amount,0);
+ const total=[...next.values()].reduce((s,n)=>s+n,0);
+ if(!Number.isFinite(total)||Math.abs(total)>LIMIT)return 'Total saldo melebihi batas.';
+ if(allocation(ws)>(previous?allocation(previous):0)&&allocation(ws)>Math.max(0,total))return 'Alokasi tabungan melebihi total saldo.';
+ return null;
+}
+// Merge only independent record-level edits. Any concurrent edit to the same
+// record is a conflict, except identical outcomes. Preserve remote order first.
+export function mergeWorkspace<T>(base:T,local:T,remote:T):T|null{
+ const b=base as Workspace,l=local as Workspace,r=remote as Workspace;
+ const merged:Row={};
+ for(const k of MODULE_KEYS){
+  const maps=[b,l,r].map(w=>new Map(w[k].map(x=>[x.id,x])));
+  const [bm,lm,rm]=maps;
+  const ordered=new Set([...rm.keys(),...lm.keys(),...bm.keys()]);
+  const list:Row[]=[];
+  for(const id of ordered){
+   const before=bm.get(id),ours=lm.get(id),theirs=rm.get(id);
+   const localChanged=!sameRecord(before,ours),remoteChanged=!sameRecord(before,theirs);
+   if(localChanged&&remoteChanged&&!sameRecord(ours,theirs))return null;
+   const chosen=localChanged?ours:theirs;
+   if(chosen!==undefined)list.push(chosen);
+  }
+  merged[k]=list;
+ }
+ return validateWorkspace(merged,r)?null:merged as T;
+}
