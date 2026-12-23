@@ -37,3 +37,15 @@ assert.equal(automaticReceipt(retail,95,today),true);
 assert.equal(automaticReceipt(parseReceipt('Tanggal 23/12/2026\nTOTAL 14.500 7'),99,today),false);
 assert.equal(automaticReceipt(parseReceipt('Transaksi gagal\n23/12/2026\nTotal Transaksi Rp14.500'),99,today),false);
 console.log('Real-world format regression checks passed.');
+
+const detailed=parseReceipt('TOKO UJI KALIBAWANG\nJL CONTOH\n081234567890\nKS10169745\n23/12/2026 DIVA 11:29\nMAITOS TORTILLA JAGUNG140G\n1,00 PCS x 9.800 9.800\nLE MINERALE 600ML\n1,00 PCS x 2.500 2.500\nPOIN ANDA 0\nSub Total 12.300\nTotal 12.300\nBayar 0\nBayar CC 12.300');
+assert.equal(detailed.name,'TOKO UJI KALIBAWANG');
+assert.equal(detailed.detail,'MAITOS TORTILLA JAGUNG140G · LE MINERALE 600ML');
+assert.equal(detailed.category,'Makanan & Minuman');
+assert.equal(detailed.amount,12300);
+const detailedTx=receiptExpense(detailed,'qa','detail-test',[]).transaction;
+assert.equal(detailedTx.detail,detailed.detail);
+assert.equal(validateWorkspace({...base,tx:[detailedTx]},base),null);
+assert.ok(validateWorkspace({...base,tx:[{...detailedTx,detail:'x'.repeat(501)}]},base));
+assert.equal(digital.detail,'Tujuan: TOKO DUMMY');
+console.log('Receipt details checks passed.');

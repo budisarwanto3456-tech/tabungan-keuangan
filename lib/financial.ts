@@ -57,6 +57,7 @@ export function validateWorkspace(data:any,previous?:Workspace):string|null{
    }
    if(unchanged)continue;
    if(k==='tx'){
+    if(x.detail!==undefined&&x.detail!==''&&!str(x.detail,500))return 'Rincian transaksi maksimal 500 karakter.';
     if(!['income','expense','transfer'].includes(x.type)||!validDate(x.date))return 'Jenis atau tanggal transaksi tidak valid.';
     if(x.type==='expense'&&!EXPENSE_CATEGORIES.includes(x.category))return 'Kategori pengeluaran tidak valid.';
     if(x.type==='income'&&!INCOME_CATEGORIES.includes(x.category))return 'Kategori pemasukan tidak valid.';
@@ -109,3 +110,4 @@ export function mergeWorkspace<T>(base:T,local:T,remote:T):T|null{
  }
  return validateWorkspace(merged,r)?null:merged as T;
 }
+

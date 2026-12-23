@@ -48,13 +48,38 @@ export function parseReceipt(text:string){
  const explicitIncome=/\b(?:transfer masuk|dana masuk|uang masuk|penerimaan dana)\b/i.test(text);
  const explicitExpense=/\b(?:transfer keluar|dana keluar|uang keluar)\b/i.test(text);
  const type:'expense'|'income'|undefined=digital?(explicitIncome!==explicitExpense?(explicitIncome?'income':'expense'):undefined):'expense';
- const food=/\b(?:tortilla|mineral[e]?|minuman|makanan|resto|kopi|cafe|kafe|snack|roti|nasi)\b/i.test(text);
  const card=/^bayar\s+cc\s+(?:rp\s*)?[1-9][\d.,]*/im.test(text);
  const cash=!card&&/^bayar\s+(?:rp\s*)?[1-9][\d.,]*(?:\s|$)/im.test(text)&&/^bayar\s+cc\s+0\b/im.test(text);
  const payment=digital?(source?'Bank/e-wallet pengirim: '+source:undefined):card?'Non-tunai (CC)':cash?'Tunai':undefined;
- const merchant=lines.slice(0,8).find(l=>/^[A-Z][A-Z &.'-]{5,79}$/.test(l)&&l.split(/\s+/).length>=2&&!/^(?:JL|JALAN|TOTAL|SUB TOTAL|TERIMA KASIH|TRANSAKSI|STRUK|NOTA)\b/i.test(l));
+ // Names and items must come from the recognized text, never from guesses.
+ const metadata=/^(?:jl\.?\s|jalan\b|alamat\b|telp\b|telepon\b|no\.?\s|npwp\b|kasir\b|cashier\b|customer\b|pelanggan\b|umum\b|member\b|tanggal\b|date\b|jam\b|struk\b|nota\b|invoice\b|receipt\b|terima kasih\b|transaksi\b|total\b|sub\s*total\b|bayar\b|cash\b|tunai\b|kembali\b|diskon\b|disc\b|poin\b|ppn\b|pajak\b|tax\b|qr\b|qris\b|barang\b|item\b|qty\b|harga\b|jumlah\b)/i;
+ const tidy=(t:string)=>t.replace(/\s+/g,' ').trim();
+ const merchantIndex=digital?-1:lines.slice(0,8).findIndex(l=>!metadata.test(l)&&/^[\p{L}][\p{L}\d &.'’()/-]{3,79}$/u.test(l)&&!/^\p{L}{0,3}\d+$/u.test(l));
+ const merchant=merchantIndex>=0?tidy(lines[merchantIndex]):undefined;
+ const items:string[]=[];
+ if(!digital){
+  const stop=lines.findIndex(l=>/^(?:sub\s*total|grand\s*total|total(?:\s|$)|poin anda|jumlah bayar|bayar(?:\s|$))/i.test(l));
+  const body=lines.slice(merchantIndex+1,stop<0?lines.length:stop);
+  for(let i=0;i<body.length;i++){
+   const l=body[i],next=body[i+1]||'';
+   if(metadata.test(l)||!/^\p{L}/u.test(l)||!/\p{L}{2}/u.test(l)||/\b\d{1,2}[/:.-]\d{1,2}[/:.-]\d{2,4}\b/.test(l))continue;
+   const separate=/^\s*\d+(?:[.,]\d+)?\s*(?:pcs|pc|x|kg|unit|bks|btg|pak|buah|\*)\b/i.test(next);
+   const priced=l.match(/^(.+?\p{L}[^\s]*.*?)\s+(?:rp\.?\s*)?\d{1,3}(?:[.,]\d{3})+(?:[.,]00)?\s*$/iu);
+   if(!separate&&!priced)continue;
+   const name=tidy(separate?l:priced![1]).slice(0,100);
+   if(name&&!items.includes(name))items.push(name);
+   if(separate)i++;
+   if(items.length===12)break;
+  }
+ }
+ const content=[merchant,...items].filter(Boolean).join(' ');
+ const food=/\b(?:tortilla|mineral[e]?|minuman|makanan|resto|kopi|coffee|cafe|kafe|snack|roti|nasi|mie|mi|ayam|susu|teh|biskuit|coklat|warung|bakso|sate|air minum)\b/i.test(content||text)||(!digital&&/\b(?:snack|tortilla|mineral[e]?|makanan|minuman|kopi|roti|nasi)\b/i.test(text));
+ const category=digital?'Lainnya':/\b(?:apotek|farmasi|obat|klinik|rumah sakit)\b/i.test(content)?'Kesehatan':/\b(?:spbu|pertalite|pertamax|bensin|parkir|tol|tiket kereta)\b/i.test(content)?'Transportasi':/\b(?:listrik|pln|pdam|internet|pulsa|token)\b/i.test(content)?'Tagihan':food?'Makanan & Minuman':merchant||items.length?'Belanja':'Lainnya';
+ const recipientIndex=digital&&destIndex>=0?destIndex+1:-1;
+ const recipient=recipientIndex>=0?lines.slice(recipientIndex,recipientIndex+4).find(l=>/^[\p{L}][\p{L} .&'-]{4,79}$/u.test(l)&&!institution(l)&&!metadata.test(l)&&!/^\p{L}{1,3}$/u.test(l)):undefined;
  const name=digital?'Bukti transfer'+(source?' '+source:'')+(destination?' ke '+destination:''):merchant||'Belanja struk';
- return {name,amount,date,type,digital,source,destination,payment,blocked:/\b(?:transaksi gagal|transaksi tertunda|transfer gagal|belum berhasil|pending)\b/i.test(text),category:!digital&&food?'Makanan & Minuman':'Lainnya'};
+ const detail=(digital?(recipient?'Tujuan: '+tidy(recipient):''):items.join(' · ')).slice(0,500);
+ return {name,detail,items,amount,date,type,digital,source,destination,payment,blocked:/\b(?:transaksi gagal|transaksi tertunda|transfer gagal|belum berhasil|pending)\b/i.test(text),category};
 }
 
 // Only an unambiguous, reliable OCR result is eligible for automatic posting.
@@ -64,7 +89,8 @@ export function automaticReceipt(draft:ReceiptDraft,confidence:number,today:stri
  return !draft.blocked&&Number.isFinite(confidence)&&confidence>=85&&Number.isSafeInteger(draft.amount)&&draft.amount!>0&&!!draft.date&&draft.date<=today;
 }
 export function receiptExpense(draft:ReceiptDraft,account:string,id:string,existing:ReadonlyArray<{name:string;type:string;amount:number;date:string;account:string}>){
- if(!account||!id||!draft.amount||!draft.date||!draft.type)return {error:'Nominal, tanggal, dan rekening wajib valid.'} as const;
+ if(draft.blocked||!account||!id||!draft.amount||!draft.date||!draft.type)return {error:'Nominal, tanggal, dan rekening wajib valid.'} as const;
  if(existing.some(t=>t.type===draft.type&&t.amount===draft.amount&&t.date===draft.date&&t.account===account))return {error:'Transaksi dengan nominal, tanggal, jenis dan rekening sama sudah ada. Periksa transaksi sebelum mencatat ulang secara manual.'} as const;
- return {transaction:{id,name:draft.name,type:draft.type,amount:draft.amount,date:draft.date,category:draft.type==='income'?'Lainnya':draft.category,account}} as const;
+ return {transaction:{id,name:draft.name,detail:draft.detail||undefined,type:draft.type,amount:draft.amount,date:draft.date,category:draft.type==='income'?'Lainnya':draft.category,account}} as const;
 }
+
