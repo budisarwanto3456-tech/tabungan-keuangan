@@ -33,8 +33,11 @@ assert(!m.notificationRules({tx:[outgoing]},m.defaults,'2026-12-23').some(x=>x.k
 assert(!m.notificationRules(next,{...m.defaults,overspend:false},'2026-12-23').some(x=>x.kind==='overspend'));
 const originalFetch=globalThis.fetch;
 try{
- globalThis.fetch=async(url,options)=>{assert.equal(options.body.byteLength,0);assert(!Object.hasOwn(options.headers,'Content-Length'));return new Response(null,{status:201})};
+ globalThis.fetch=async(url,options)=>{assert.equal(options.body.byteLength,0);assert.equal(options.redirect,'manual');assert(!Object.hasOwn(options.headers,'Content-Length'));return new Response(null,{status:201})};
  assert.equal((await m.sendPush('https://fcm.googleapis.com/fcm/send/example',keys,'https://finora.example')).accepted,true);
+ globalThis.fetch=async()=>new Response(null,{status:302,headers:{Location:'https://example.invalid/'}});
+ const redirect=await m.sendPush('https://fcm.googleapis.com/fcm/send/example',keys,'https://finora.example');
+ assert.equal(redirect.accepted,false);assert.equal(redirect.expired,false);assert.equal(redirect.status,302);
  globalThis.fetch=async()=>new Response(null,{status:410});
  assert.equal((await m.sendPush('https://fcm.googleapis.com/fcm/send/example',keys,'https://finora.example')).expired,true);
  globalThis.fetch=async()=>{throw new Error('simulated network error')};

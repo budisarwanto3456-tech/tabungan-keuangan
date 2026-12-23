@@ -29,10 +29,12 @@ export async function vapidAuthorization(endpoint:string,keys:{public_key:string
 export async function sendPush(endpoint:string,keys:{public_key:string;private_key:string},origin:string){
  let authorization:string;
  try{authorization=await vapidAuthorization(endpoint,keys,origin)}catch{return {accepted:false,expired:false,status:0,reason:'key' as const}}
- // Fixed-length empty body: the Worker sets Content-Length; no redirects.
+ // Workers before 2026-12-22 reject redirect:"error" before sending.
+ // Manual mode never follows redirects or forwards VAPID credentials; any 3xx is a failure.
+ // Fixed-length empty body lets the Worker set Content-Length.
  try{
   const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),8000);
-  try{const r=await fetch(endpoint,{method:'POST',headers:{Authorization:authorization,TTL:'3600',Urgency:'normal'},body:new Uint8Array(0),redirect:'error',signal:controller.signal});
+  try{const r=await fetch(endpoint,{method:'POST',headers:{Authorization:authorization,TTL:'3600',Urgency:'normal'},body:new Uint8Array(0),redirect:'manual',signal:controller.signal});
    return {accepted:r.ok,expired:r.status===404||r.status===410,status:r.status,reason:r.ok?'accepted':'provider'};
   }finally{clearTimeout(timer)}
  }catch{return {accepted:false,expired:false,status:0,reason:'network' as const}}
