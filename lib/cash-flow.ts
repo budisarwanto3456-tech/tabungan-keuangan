@@ -1,4 +1,5 @@
 import {summarizeMonth,type SummaryTransaction} from './dashboard-summary';
+export type {SummaryTransaction} from './dashboard-summary';
 export type CashPoint={label:string;detail:string;inc:number;out:number};
 export function cashFlowSeries(rows:readonly SummaryTransaction[],month:string,range:'month'|'six'):CashPoint[]{
  const [year,m]=month.split('-').map(Number);
