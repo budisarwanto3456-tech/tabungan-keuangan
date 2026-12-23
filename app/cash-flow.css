@@ -1,0 +1,38 @@
+.app .cashflow-modern{--cash-income:#589f30;--cash-expense:#df5c61;min-width:0;overflow:hidden}
+.app.dark .cashflow-modern{--cash-income:#a6f300;--cash-expense:#ff838c}
+.cashflow-modern .card-head{margin-bottom:14px;align-items:center}
+.cashflow-icon{width:36px;height:36px;border-radius:13px;display:grid;place-items:center;background:var(--green2);color:var(--green);flex:none}
+.cashflow-controls{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:9px;margin-bottom:16px}
+.cashflow-filters,.cashflow-ranges{display:flex;align-items:center;gap:3px;background:var(--soft);border-radius:12px;padding:3px;min-width:0}
+.cashflow-filters button,.cashflow-ranges button{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:34px;padding:5px 9px;border:1px solid transparent;background:transparent;color:var(--sub);border-radius:9px;font-size:11px;font-weight:650;white-space:nowrap}
+.cashflow-filters button[aria-pressed=true],.cashflow-ranges button[aria-pressed=true]{background:var(--card);color:var(--text);border-color:var(--line);box-shadow:0 1px 4px #00000012}
+.cashflow-filters button.income[aria-pressed=true]{color:var(--cash-income)}
+.cashflow-filters button.expense[aria-pressed=true]{color:var(--cash-expense)}
+.cashflow-filters i,.cashflow-value i{display:inline-block;width:7px;height:7px;flex:none;border-radius:50%;background:currentColor}
+.cashflow-filters .income i,.cashflow-value.income{color:var(--cash-income)}
+.cashflow-filters .expense i,.cashflow-value.expense{color:var(--cash-expense)}
+.cashflow-summary{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;min-width:0;margin-bottom:10px}
+.cashflow-summary>div{min-width:0}
+.cashflow-summary small{display:block;color:var(--sub);font-size:12px;margin-bottom:4px}
+.cashflow-summary strong{font-size:clamp(21px,5vw,27px);font-weight:750;letter-spacing:-.7px;display:block;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.cashflow-green{color:var(--cash-income)}
+.cashflow-red{color:var(--cash-expense)}
+.cashflow-totals{display:flex;flex-wrap:wrap;align-items:center;gap:5px 12px;font-size:12px;font-weight:650;font-variant-numeric:tabular-nums}
+.cashflow-totals span{display:flex;align-items:center;gap:3px;overflow-wrap:anywhere}
+.cashflow-readout{display:flex;flex-wrap:wrap;align-items:center;gap:5px 10px;min-height:34px;margin:3px 0 5px;font-size:11px;color:var(--sub)}
+.cashflow-value{display:inline-flex;gap:4px;align-items:center;background:var(--soft);padding:4px 6px;border-radius:8px;font-variant-numeric:tabular-nums}
+.cashflow-graph{display:grid;grid-template-columns:minmax(23px,auto) minmax(0,1fr);grid-template-rows:160px auto;gap:4px 7px;min-width:0}
+.cashflow-axis{display:flex;flex-direction:column;justify-content:space-between;padding:3px 0 5px;color:var(--sub);font-size:10px;text-align:right;white-space:nowrap}
+.cashflow-plot{position:relative;min-width:0}
+.cashflow-svg{display:block;width:100%;height:100%;overflow:visible;pointer-events:none}
+.cashflow-gridline{stroke:var(--border);opacity:.42;stroke-dasharray:3 5}
+.cashflow-cursor{stroke:var(--sub);opacity:.55;stroke-dasharray:3 4}
+.cashflow-series.income,.cashflow-point.income{color:var(--cash-income)}
+.cashflow-series.expense,.cashflow-point.expense{color:var(--cash-expense)}
+.cashflow-point{position:absolute;width:9px;height:9px;border-radius:50%;background:currentColor;transform:translate(-50%,-50%);box-shadow:0 0 0 3px var(--card);pointer-events:none}
+.cashflow-hitboxes{position:absolute;inset:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+.cashflow-hitboxes button{background:none;border:0;min-width:0;padding:0;touch-action:pan-y}
+.cashflow-labels{grid-column:2;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;align-items:center}
+.cashflow-labels button{background:none;color:var(--sub);border:0;border-radius:8px;font-size:10px;font-weight:600;min-width:0;padding:6px 0;white-space:nowrap}
+.cashflow-labels button[aria-pressed=true]{background:var(--green2);color:var(--green)}
+@media(max-width:760px){.cashflow-controls{align-items:flex-start;gap:7px;margin-bottom:13px}.cashflow-filters button,.cashflow-ranges button{font-size:11px;padding:5px 8px;min-height:34px}.cashflow-graph{grid-template-rows:145px auto;gap:3px 4px}.cashflow-labels button{font-size:9px;padding:7px 0}.cashflow-summary strong{font-size:23px}.cashflow-totals{font-size:11px}.cashflow-readout{font-size:10px}}

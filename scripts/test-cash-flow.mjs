@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+const {outputFiles}=await build({stdin:{contents:"export * from './lib/cash-flow';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
+const m=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].contents).toString('base64'));
+const tx=(type,date,amount)=>({type,date,amount,category:'Lainnya'});
+const rows=[tx('income','2026-12-01',3500000),tx('expense','2026-12-05',32000),tx('expense','2026-12-06',15000),tx('income','2026-12-31',100000),tx('transfer','2026-12-03',999999),tx('income','2026-07-01',200000),tx('expense','2026-06-30',60000)];
+const month=m.cashFlowSeries(rows,'2026-12','month');
+assert.equal(month.length,6);assert.equal(month[0].inc,3500000);assert.equal(month[0].out,32000);assert.equal(month[1].out,15000);assert.equal(month[5].inc,100000);assert.equal(month[5].label,'26–31');
+assert.equal(m.cashFlowSeries([], '2024-02','month')[5].label,'26–29');
+const six=m.cashFlowSeries(rows,'2026-12','six');
+assert.equal(six.length,6);assert.equal(six[0].inc,200000);assert.equal(six[5].inc,3600000);assert.equal(six[5].out,47000);
+assert.equal(m.cashFlowSeries([], '2026-02','six')[0].detail,'September 2025');
+assert(m.cashFlowSeries([], '2026-12','six').every(p=>p.inc===0&&p.out===0));
+assert.equal(m.curvePath([[25,140],[75,8],[125,74]]),'M 25 140 C 50 140 50 8 75 8 C 100 8 100 74 125 74');
+console.log('Cash flow checks passed: date boundaries, zero values, transfers, months and smooth curve.');
