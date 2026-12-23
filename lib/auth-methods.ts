@@ -1,0 +1,34 @@
+import {createHash,randomBytes} from 'node:crypto';
+export type Provider='google'|'github';
+export const isProvider=(v:unknown):v is Provider=>v==='google'||v==='github';
+export const token=()=>randomBytes(32).toString('base64url');
+export const pkce=(verifier:string)=>createHash('sha256').update(verifier).digest('base64url');
+export const authOrigin=(requestOrigin:string,configured:string|undefined,production:boolean)=>{
+ const origin=configured||requestOrigin;
+ try{const u=new URL(origin);if(u.origin!==origin||requestOrigin!==origin||(!production&&u.protocol!=='https:'&&!(u.protocol==='http:'&&u.hostname==='localhost'))||(production&&u.protocol!=='https:'))return null;return origin}catch{return null}
+};
+export function providerConfig(provider:Provider){
+ const id=provider==='google'?process.env.GOOGLE_CLIENT_ID:process.env.GITHUB_CLIENT_ID;
+ const secret=provider==='google'?process.env.GOOGLE_CLIENT_SECRET:process.env.GITHUB_CLIENT_SECRET;
+ if(!id||!secret)return null;
+ return provider==='google'?{id,secret,authorize:'https://accounts.google.com/o/oauth2/v2/auth',exchange:'https://oauth2.googleapis.com/token',profile:'https://openidconnect.googleapis.com/v1/userinfo',scope:'openid email'}:{id,secret,authorize:'https://github.com/login/oauth/authorize',exchange:'https://github.com/login/oauth/access_token',profile:'https://api.github.com/user',scope:''};
+}
+export function authorizationUrl(provider:Provider,config:NonNullable<ReturnType<typeof providerConfig>>,origin:string,state:string,verifier:string){
+ const url=new URL(config.authorize);
+ url.search=new URLSearchParams({client_id:config.id,redirect_uri:origin+'/api/auth-methods',response_type:'code',state,code_challenge:pkce(verifier),code_challenge_method:'S256',...(config.scope?{scope:config.scope}:{}),...(provider==='google'?{prompt:'select_account'}:{})}).toString();
+ return url.toString();
+}
+export function providerIdentity(provider:Provider,value:any){
+ if(provider==='google'&&typeof value?.sub==='string'&&value.sub.length>0&&value.sub.length<=255&&value.email_verified===true&&typeof value.email==='string'&&value.email.length<=254)return {subject:value.sub,label:value.email};
+ if(provider==='github'&&Number.isSafeInteger(value?.id)&&value.id>0&&typeof value.login==='string'&&value.login.length>0&&value.login.length<=100)return {subject:String(value.id),label:value.login};
+ return null;
+}
+export async function exchangeIdentity(provider:Provider,origin:string,code:string,verifier:string){
+ const c=providerConfig(provider);if(!c)throw Error('provider unavailable');
+ const resp=await fetch(c.exchange,{method:'POST',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:c.id,client_secret:c.secret,code,code_verifier:verifier,redirect_uri:origin+'/api/auth-methods',grant_type:'authorization_code'}),cache:'no-store',signal:AbortSignal.timeout(10000)});
+ const body=await resp.json() as any;if(!resp.ok||typeof body.access_token!=='string'||!body.access_token||body.error)throw Error('exchange rejected');
+ const profile=await fetch(c.profile,{headers:{Authorization:'Bearer '+body.access_token,Accept:'application/json','User-Agent':'Finora'},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000)});
+ if(!profile.ok)throw Error('identity rejected');
+ const identity=providerIdentity(provider,await profile.json());if(!identity)throw Error('identity not verified');
+ return identity;
+}
