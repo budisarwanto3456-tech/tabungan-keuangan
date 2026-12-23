@@ -1,0 +1,183 @@
+/* Finora illustrated shortcuts. Scoped to Fitur lainnya; all other app icons stay intact. */
+.app .quick-actions {
+  --feature-lime-top: #e2ff70;
+  --feature-lime-bottom: #72b900;
+  --feature-green-top: #a6f300;
+  --feature-green-mid: #66b500;
+  --feature-green-bottom: #236611;
+  --feature-ink: #234610;
+  --feature-edge: #477c13;
+  --feature-highlight: #f6ffd8;
+  --feature-cream-top: #fffef7;
+  --feature-cream-bottom: #dbe8cc;
+  --feature-muted: #c8dcb2;
+  --feature-shadow: #38570d22;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: 13px 9px;
+}
+.app.dark .quick-actions {
+  --feature-lime-top: #edff9b;
+  --feature-lime-bottom: #88cf00;
+  --feature-green-top: #c5ff5f;
+  --feature-green-mid: #80cb10;
+  --feature-green-bottom: #398a25;
+  --feature-ink: #23540f;
+  --feature-edge: #9cdb4b;
+  --feature-highlight: #f2ffd4;
+  --feature-cream-top: #e6f1d4;
+  --feature-cream-bottom: #93ae79;
+  --feature-muted: #8fa96c;
+  --feature-shadow: #a6f30022;
+}
+.app.home-page .quick-actions .feature-shortcut {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  min-width: 0;
+  min-height: 76px;
+  gap: 6px;
+  padding: 3px 1px;
+  background: transparent;
+  border: 0;
+  border-radius: 12px; /* Keyboard focus outline only; no painted background. */
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transform: none;
+}
+.app.home-page .quick-actions .feature-shortcut:active { transform: none; }
+.app.home-page .quick-actions .feature-shortcut > .feature-art,
+.app.home-page .quick-actions .feature-shortcut > .feature-label,
+.app.dark.home-page .quick-actions .feature-shortcut > span {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  color: inherit;
+  padding: 0;
+}
+.app.home-page .quick-actions .feature-shortcut > .feature-art {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  transition: transform 220ms cubic-bezier(.22,1.56,.36,1);
+  transform-origin: 50% 56%;
+}
+.app.home-page .quick-actions .feature-shortcut > .feature-art > svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  display: block;
+  filter: drop-shadow(0 2px 2px var(--feature-shadow));
+}
+.app.home-page .quick-actions .feature-shortcut > .feature-label {
+  width: auto;
+  height: auto;
+  display: block;
+  max-width: 100%;
+  overflow-wrap: normal;
+  word-break: normal;
+  line-height: 1.25;
+}
+.app.home-page .feature-shortcut:active > .feature-art {
+  transform: scale(.88);
+  transition-duration: 85ms;
+  transition-timing-function: ease-out;
+}
+.app.home-page .feature-shortcut.feature-triggered > .feature-art {
+  animation: feature-spring 240ms cubic-bezier(.2,.7,.25,1) both;
+}
+@keyframes feature-spring {
+  0% { transform: scale(.88); }
+  62% { transform: scale(1.07); }
+  83% { transform: scale(.98); }
+  100% { transform: scale(1); }
+}
+.feature-icon-svg .feature-part { transform-box: fill-box; transform-origin: center; }
+.feature-icon-svg .feature-bar-one, .feature-icon-svg .feature-bar-two,
+.feature-icon-svg .feature-bar-three, .feature-icon-svg .feature-bar-four { transform-origin: center bottom; }
+
+/* A single short, feature-specific motion on hover, keyboard focus or activation. */
+.feature-shortcut:is(:focus-visible,.feature-triggered) .feature-wedge { animation: feature-wedge 550ms ease-out; }
+.feature-shortcut:is(:focus-visible,.feature-triggered) .feature-arrow-right { animation: feature-right 520ms ease-out; }
+.feature-shortcut:is(:focus-visible,.feature-triggered) .feature-arrow-left { animation: feature-left 520ms ease-out; }
+.feature-shortcut:is(:focus-visible,.feature-triggered) .feature-asset-car { animation: feature-car 540ms ease-out; }
+.feature-shortcut:is(:focus-visible,.feature-triggered) .feature-date { animation: feature-date 490ms ease-out; }
+.feature-shortcut:is(:focus-visible,.feature-triggered) .feature-bar-one,
+.feature-shortcut:is(:focus-visible,.feature-triggered) .feature-bar-two,
+.feature-shortcut:is(:focus-visible,.feature-triggered) .feature-bar-three,
+.feature-shortcut:is(:focus-visible,.feature-triggered) .feature-bar-four { animation: feature-bar 550ms ease-out; }
+.feature-shortcut:is(:focus-visible,.feature-triggered) .feature-key { animation: feature-key 480ms ease-out; }
+.feature-shortcut:is(:focus-visible,.feature-triggered) .feature-calculator-chart { animation: feature-pop 550ms ease-out; }
+.feature-shortcut:is(:focus-visible,.feature-triggered) .feature-rays,
+.feature-shortcut:is(:focus-visible,.feature-triggered) .feature-spark { animation: feature-glow 520ms ease-out; }
+.feature-shortcut:is(:focus-visible,.feature-triggered) .feature-heart { animation: feature-heart 550ms ease-out; }
+.feature-shortcut:is(:focus-visible,.feature-triggered) .feature-saving-coin { animation: feature-coin 560ms ease-out; }
+.feature-shortcut:is(:focus-visible,.feature-triggered) .feature-flow { animation: feature-coin 500ms ease-out; }
+.feature-shortcut:is(:focus-visible,.feature-triggered) .feature-scanline { animation: feature-scan 500ms ease-out; }
+.feature-shortcut:is(:focus-visible,.feature-triggered) .feature-wallet-card { animation: feature-card 500ms ease-out; }
+
+@media (hover: hover) and (pointer: fine) {
+  .feature-shortcut:hover .feature-wedge { animation: feature-wedge 550ms ease-out; }
+  .feature-shortcut:hover .feature-arrow-right { animation: feature-right 520ms ease-out; }
+  .feature-shortcut:hover .feature-arrow-left { animation: feature-left 520ms ease-out; }
+  .feature-shortcut:hover .feature-asset-car { animation: feature-car 540ms ease-out; }
+  .feature-shortcut:hover .feature-date { animation: feature-date 490ms ease-out; }
+  .feature-shortcut:hover .feature-bar-one, .feature-shortcut:hover .feature-bar-two,
+  .feature-shortcut:hover .feature-bar-three, .feature-shortcut:hover .feature-bar-four { animation: feature-bar 550ms ease-out; }
+  .feature-shortcut:hover .feature-key { animation: feature-key 480ms ease-out; }
+  .feature-shortcut:hover .feature-calculator-chart { animation: feature-pop 550ms ease-out; }
+  .feature-shortcut:hover .feature-rays, .feature-shortcut:hover .feature-spark { animation: feature-glow 520ms ease-out; }
+  .feature-shortcut:hover .feature-heart { animation: feature-heart 550ms ease-out; }
+  .feature-shortcut:hover .feature-saving-coin { animation: feature-coin 560ms ease-out; }
+  .feature-shortcut:hover .feature-flow { animation: feature-coin 500ms ease-out; }
+  .feature-shortcut:hover .feature-scanline { animation: feature-scan 500ms ease-out; }
+  .feature-shortcut:hover .feature-wallet-card { animation: feature-card 500ms ease-out; }
+}
+.feature-shortcut:is(:hover,:focus-visible) .feature-bar-two { animation-delay: 35ms; }
+.feature-shortcut:is(:hover,:focus-visible) .feature-bar-three { animation-delay: 70ms; }
+.feature-shortcut:is(:hover,:focus-visible) .feature-bar-four { animation-delay: 105ms; }
+/* Touch and keyboard activation finish within the spring/navigation window. */
+.feature-shortcut.feature-triggered .feature-part {
+  animation-duration: 230ms;
+  animation-delay: 0ms;
+}
+@keyframes feature-wedge { 0%,100%{transform:translate(0)} 42%{transform:translate(2px,-2px) rotate(4deg)} }
+@keyframes feature-right { 0%,100%{transform:translateX(0)} 42%{transform:translateX(3px)} }
+@keyframes feature-left { 0%,100%{transform:translateX(0)} 42%{transform:translateX(-3px)} }
+@keyframes feature-car { 0%,100%{transform:translateX(0)} 48%{transform:translateX(3px)} }
+@keyframes feature-date { 0%,100%{transform:scale(1)} 45%{transform:scale(1.38)} }
+@keyframes feature-bar { 0%,100%{transform:scaleY(1)} 35%{transform:scaleY(.58)} 70%{transform:scaleY(1.08)} }
+@keyframes feature-key { 0%,100%{transform:scale(1)} 38%{transform:scale(.72)} 70%{transform:scale(1.12)} }
+@keyframes feature-pop { 0%,100%{transform:scale(1)} 45%{transform:scale(1.1) rotate(-3deg)} }
+@keyframes feature-glow { 0%,100%{opacity:1;transform:scale(1)} 48%{opacity:.64;transform:scale(1.18)} }
+@keyframes feature-heart { 0%,100%{transform:scale(1)} 30%{transform:scale(1.16)} 55%{transform:scale(.93)} 75%{transform:scale(1.08)} }
+@keyframes feature-coin { 0%,100%{transform:translateY(0)} 37%{transform:translateY(-4px) rotate(-5deg)} 70%{transform:translateY(2px)} }
+@keyframes feature-scan { 0%,100%{transform:translateY(0)} 45%{transform:translateY(9px)} }
+@keyframes feature-card { 0%,100%{transform:translateY(0)} 45%{transform:translateY(-4px)} }
+
+@media (max-width: 760px) {
+  .app.home-page .quick-actions { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px 3px; }
+  .app.home-page .quick-actions .feature-shortcut.desktop-feature { display:none; }
+  .app.home-page .quick-actions .feature-shortcut { min-height: 64px; gap:5px; padding: 2px 1px; font-size:11px; }
+  .app.home-page .quick-actions .feature-shortcut > .feature-art { width:45px; height:45px; }
+}
+@media (max-width: 360px) {
+  .app.home-page .quick-actions .feature-shortcut > .feature-art { width:41px; height:41px; }
+  .app.home-page .quick-actions .feature-shortcut { min-height:62px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app.home-page .quick-actions .feature-shortcut > .feature-art,
+  .app.home-page .quick-actions .feature-shortcut .feature-part {
+    transition:none !important;
+    animation:none !important;
+    transform:none !important;
+  }
+}

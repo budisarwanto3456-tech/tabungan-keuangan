@@ -3,6 +3,7 @@ import React,{useState,useEffect,useMemo,useRef} from 'react';
 import dynamic from 'next/dynamic';
 import {useMobile} from './use-mobile';
 import CashFlowChart from './cash-flow-chart';
+import {FeatureShortcut, type FeatureIconName} from './feature-icons';
 import {summarizeMonth,pageOf} from '../lib/dashboard-summary';
 import {receiptExpense,type ReceiptDraft} from '../lib/receipt';
 import AuthScreen from './auth-screen';
@@ -33,6 +34,12 @@ const categories=['Makanan & Minuman','Transportasi','Belanja','Tagihan','Keseha
 const monthCode=()=>today().slice(0,7);
 const empty=():Data=>({accounts:[],tx:[],goals:[],budgets:[],debts:[],assets:[],events:[],wish:[]});
 const nav=[['Overview','Ringkasan',LayoutDashboard],['Transaksi','Transaksi',ReceiptText],['Scan','Scan struk',ScanLine],['Rekening','Rekening',Wallet],['Anggaran','Anggaran',ChartPie],['Utang','Utang & piutang',HandCoins],['Aset','Aset & kekayaan',Landmark],['Kalender','Kalender',CalendarDays],['Laporan','Laporan',ChartNoAxesCombined],['Simulasi','Simulator',Calculator],['Insight','Smart insight',Sparkles],['Wishlist','Wishlist',ShoppingBag],['Tabungan','Tabungan',Target],['Akun','Akun',UserRound]] as const;
+const quickPageIcons: Partial<Record<(typeof nav)[number][0], FeatureIconName>> = {
+  Scan: 'scan', Rekening: 'wallet', Anggaran: 'budget', Utang: 'debt',
+  Aset: 'assets', Kalender: 'calendar', Laporan: 'report', Simulasi: 'calculator',
+  Insight: 'insight', Wishlist: 'wishlist', Tabungan: 'savings',
+};
+const quickTransactionIcons = [['Pemasukan','income'],['Pengeluaran','expense'],['Transfer','transfer']] as const;
 const iconFor=(c:string)=>c.includes('Makanan')?Coffee:c.includes('Transport')?Car:c.includes('Tagihan')?Home:c.includes('Belanja')?ShoppingBag:c==='Gaji'||c==='Freelance'?Briefcase:Wallet;
 const colors=['#a6f300','#d8ad56','#7b8fe1','#e58f79','#d5eea1','#a0a9b5','#64748b','#c2a3d3'];
 function App(){
@@ -188,7 +195,10 @@ function App(){
  <div className="content"><div className="page-heading release-heading"><div className="page-title-group">{page==='Overview'?<img className="mobile-page-logo" src="/brand/logo-192.png" alt="" width={38} height={38}/>:<button className="mobile-back" aria-label={page==='Notifications'?'Kembali ke akun':'Kembali ke beranda'} onClick={()=>navigate(page==='Notifications'?'Akun':'Overview')}><ChevronLeft size={23}/></button>}<div><h1>{page==='Overview'?'Beranda':(page==='Notifications'?'Notifikasi':page==='Scan'?'Scan struk':nav.find(n=>n[0]===page)?.[1])}</h1>{page==='Overview'&&<p>Keuangan pribadi</p>}</div></div>{page==='Overview'&&<button className="mobile-profile" aria-label="Buka pengaturan akun" onClick={()=>navigate('Akun')}><span>{(cloudUser.displayName||cloudUser.email).slice(0,1).toUpperCase()}</span></button>}</div>
  {dirty&&<div className={'save-indicator '+(saveFailure?'save-error':'')} role="status">{saveFailure?<><AlertCircle size={16}/><span>{saveFailure}</span><button className="btn" onClick={exportDraft}>Unduh salinan</button><button className="btn" onClick={()=>{retryCount.current=0;void saveCloud()}} disabled={cloudBusy}>Coba lagi</button></>:<><MoneyLoader small label="Menyimpan perubahan"/>Menyimpan perubahan…</>}</div>}
  {page==='Overview'&&<><div className="stats-grid">{stats.filter(s=>!mobile||s.cls!=='saving-stat').map(s=><div className={'stat '+s.cls} key={s.title}><div className="stat-top"><span>{s.title}</span><span className="stat-icon"><s.icon size={21}/></span></div><h2>{money(s.value)}</h2><div className="stat-caption">{s.cls==='income-stat'?<TrendingUp size={14}/>:s.cls==='expense-stat'?<ArrowUpRight size={14}/>:<span className="tiny-dot"/>}{s.caption}</div></div>)}</div>
- <section className="card quick-menu"><div className="card-head"><div><h3>Fitur lainnya</h3></div></div><div className="quick-actions">{[['Pemasukan',ArrowDownLeft,'income'],['Pengeluaran',ArrowUpRight,'expense'],['Transfer',ArrowLeftRight,'transfer']].map(([label,I,t])=>{const Icon=I as typeof Wallet;return <button className="desktop-feature" key={String(t)} onClick={()=>open('tx',undefined,{type:t,category:t==='income'?'Gaji':t==='transfer'?'Transfer':categories[0]})}><span><Icon size={23}/></span>{String(label)}</button>})}{nav.filter(([key])=>!['Overview','Transaksi','Akun'].includes(key)).map(([key,label,I])=><button className={['Scan','Rekening','Akun'].includes(key)?'desktop-feature':''} key={key} onClick={()=>navigate(key)}><span><I size={23}/></span>{label}</button>)}</div></section><div className="dashboard-grid"><CashFlowChart transactions={data.tx} month={month} money={money} hidden={hidden}/>
+ <section className="card quick-menu"><div className="card-head"><div><h3>Fitur lainnya</h3></div></div><div className="quick-actions">
+   {quickTransactionIcons.map(([label,type])=><FeatureShortcut desktopOnly key={type} icon={type} label={label} onSelect={()=>open('tx',undefined,{type,category:type==='income'?'Gaji':type==='transfer'?'Transfer':categories[0]})}/>)}
+   {nav.map(([key,label])=>{const icon=quickPageIcons[key];return icon?<FeatureShortcut desktopOnly={key==='Scan'||key==='Rekening'} key={key} icon={icon} label={label} onSelect={()=>navigate(key)}/>:null})}
+ </div></section><div className="dashboard-grid"><CashFlowChart transactions={data.tx} month={month} money={money} hidden={hidden}/>
  {!mobile&&<><section className="card spending">{cardHead('Pengeluaran','Berdasarkan kategori',<button className="dots" onClick={()=>navigate('Laporan')}><MoreHorizontal size={20}/></button>)}<div className="donut" style={{background:donut?'conic-gradient('+donut+')':'#d5d6d9'}}><div><small>Total pengeluaran</small><strong>{money(expense)}</strong></div></div><div className="category-list">{breakdown.slice(0,4).map(x=><div key={x.name}><span><i style={{background:x.color}}/>{x.name}</span><b>{Math.round(x.amount/(expense||1)*100)}%</b></div>)}</div></section>
  <section className="card safe-card"><div className="safe-top"><span className="safe-icon"><ShieldCheck size={23}/></span><span className="safe-pill">SAFE TO SPEND</span></div><p>Uang aman dibelanjakan</p><h2>{money(safe)}</h2><small>Saldo dikurangi target yang sudah dialokasikan, utang, dan tagihan mendatang.</small><button onClick={()=>navigate('Simulasi')}>Simulasikan pengeluaran <ArrowRight size={16}/></button></section>
  <section className="card health-card">{cardHead('Kesehatan keuangan','Skor indikator Finora',<HeartPulse size={21}/>)}<div className="health-inner"><div className="score-ring" style={{background:'conic-gradient(#a6f300 '+score+'%, #a4a5aa55 0)'}}><div><b>{score}</b><small>/100</small></div></div><div><strong>{score>=70?'Sehat':score>=45?'Perlu perhatian':'Mulai perencanaan'}</strong><p>Indikator dari arus kas, tabungan, dan beban utang.</p></div></div><button className="text-link" onClick={()=>navigate('Insight')}>Lihat analisis <ArrowRight size={16}/></button></section>
@@ -220,5 +230,6 @@ function App(){
  </div>
 }
 export default App;
+
 
 
