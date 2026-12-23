@@ -1,6 +1,6 @@
 import {NextRequest} from 'next/server';
 import {db,json,sameOrigin,digest,hashPassword,verifyPassword,currentUser,newSession,sessionCookie,throttle} from '../../../lib/neon';
-import {passwordChangeError,validCurrentPassword} from '../../../lib/account';
+import {passwordChangeError,validCurrentPassword,normalizeDisplayName} from '../../../lib/account';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 
@@ -10,7 +10,7 @@ export async function GET(req:NextRequest){
  try{
   const user=await currentUser(req,pool);if(!user)return json({error:'Sesi berakhir. Masuk kembali.'},401);
   const {rows}=await pool.query('SELECT created_at, (SELECT count(*)::int FROM finora_sessions WHERE user_id=$1 AND expires_at>now()) AS active_sessions FROM finora_users WHERE id=$1',[user.id]);
-  return json({email:user.email,createdAt:rows[0].created_at,activeSessions:rows[0].active_sessions});
+  return json({email:user.email,displayName:user.displayName,createdAt:rows[0].created_at,activeSessions:rows[0].active_sessions});
  }catch{return json({error:'Detail akun tidak dapat dimuat.'},503)}finally{await pool.end()}
 }
 
@@ -23,6 +23,14 @@ export async function POST(req:NextRequest){
   let body:any;try{body=JSON.parse(raw)}catch{return json({error:'Data tidak valid.'},400)}
   if(!body||typeof body!=='object'||Array.isArray(body))return json({error:'Data tidak valid.'},400);
   const user=await currentUser(req,pool);if(!user)return json({error:'Sesi berakhir. Masuk kembali.'},401);
+  if(body.action==='profile'){
+   const displayName=normalizeDisplayName(body.displayName);
+   if(displayName===undefined)return json({error:'Nama tampilan maksimal 80 karakter dan tidak boleh berisi karakter kontrol.'},400);
+   if(!await throttle('profile:'+user.id,pool))return json({error:'Terlalu banyak perubahan. Coba lagi dalam 15 menit.'},429);
+   const result=await pool.query('UPDATE finora_users SET display_name=$1 WHERE id=$2 AND EXISTS (SELECT 1 FROM finora_sessions WHERE token_hash=$3 AND user_id=$2 AND expires_at>now()) RETURNING display_name AS "displayName"',[displayName,user.id,digest(req.cookies.get('finora_session')!.value)]);
+   if(!result.rows.length)return json({error:'Sesi berakhir. Masuk kembali.'},401);
+   return json({ok:true,displayName:result.rows[0].displayName});
+  }
   if(!['password','revoke'].includes(body.action))return json({error:'Aksi tidak valid.'},400);
   if(!validCurrentPassword(body.currentPassword))return json({error:'Masukkan kata sandi saat ini.'},400);
   if(body.action==='password'){const error=passwordChangeError(body.currentPassword,body.newPassword,body.confirmPassword);if(error)return json({error},400)}

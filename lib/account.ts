@@ -6,3 +6,9 @@ export function passwordChangeError(current:unknown,next:unknown,confirmation:un
  if(next!==confirmation)return 'Konfirmasi kata sandi baru tidak cocok.';
  return null;
 }
+
+export function normalizeDisplayName(value:unknown):string|null|undefined{
+ if(typeof value!=='string'||/[\x00-\x1f\x7f]/.test(value))return undefined;
+ const name=value.trim();if([...name].length>80)return undefined;
+ return name||null;
+}

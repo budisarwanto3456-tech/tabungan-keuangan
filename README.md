@@ -40,3 +40,4 @@ Menu Scan menyediakan dua input terpisah. **Ambil foto struk** menggunakan nativ
 - Halaman Akun berisi detail identitas, tanggal pendaftaran, sesi aktif, tema/privasi, notifikasi, pemasangan PWA, ekspor cadangan JSON, dan keluar akun.
 - Endpoint akun memerlukan sesi serta pemeriksaan origin untuk mutasi. Perubahan kata sandi memverifikasi sandi lama, menerapkan panjang 12–128 karakter, membatasi percobaan, dan merotasi sesi perangkat saat ini sekaligus mengakhiri sesi lainnya. Keluar dari perangkat lain memerlukan sandi saat ini.
 - Uji validasi dengan `node scripts/test-account.mjs`. Tidak ada perubahan tabel finansial.
+- Migrasi `neon/003_account_profile.sql` menambah nama tampilan opsional tanpa mengubah catatan keuangan. Nama profil disinkronkan melalui endpoint akun; email login tetap tidak dapat diedit tanpa proses verifikasi email.
