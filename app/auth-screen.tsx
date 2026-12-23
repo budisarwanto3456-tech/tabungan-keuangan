@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import {ArrowRight,Eye,EyeOff} from 'lucide-react';
+import {MoneyLoader} from './money-loader';
 
 const slides=[
  {image:'save',title:'Mulai kebiasaan menabung',description:'Buat target impian, sisihkan saldo, dan lihat progres tabungan setiap hari.'},
@@ -29,7 +30,7 @@ export default function AuthScreen(p:Props){
  {p.message&&<p className="auth-message" role="status">{p.message}</p>}
  {!p.configured&&<p className="auth-message">Layanan akun belum dapat diakses. Periksa koneksi dan muat ulang.</p>}
  {p.retry&&<button className="auth-link" type="button" disabled={p.busy} onClick={p.retry}>Coba muat akun kembali</button>}
- <button className="auth-primary" type="submit" disabled={p.busy||!p.configured}>{p.busy?'Mohon tunggu…':p.register?'Daftar':'Masuk'}<ArrowRight size={19}/></button>
+ <button className="auth-primary" type="submit" disabled={p.busy||!p.configured}>{p.busy?<><MoneyLoader small label="Menyiapkan akun"/> Mohon tunggu…</>:<>{p.register?'Daftar':'Masuk'}<ArrowRight size={19}/></>}</button>
  </form>
  <button className="auth-link" onClick={()=>{p.setRegister(!p.register);setVisible(false)}}>{p.register?'Sudah punya akun? Masuk':'Belum punya akun? Daftar'}</button>
  <button className="auth-link auth-replay" onClick={()=>{setIndex(0);p.replay()}}>Kenali Finora</button>
