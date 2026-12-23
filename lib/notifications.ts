@@ -34,5 +34,6 @@ export function notificationRules(workspace:Workspace,preferences:Preferences,da
 /** New IDs only: no flood on enable, edits, or transfers. Database PK deduplicates retries. */
 export function transactionNotifications(previous:Workspace,next:Workspace,prefs:Preferences):NotificationItem[]{
  const before=new Set((previous.tx||[]).map(t=>t.id));
- return (next.tx||[]).filter(t=>!before.has(t.id)&&t.amount>0&&(t.type==='income'||t.type==='expense')&&prefs[t.type]).map(t=>({event_key:t.type+':'+t.id,kind:t.type as 'income'|'expense',title:t.type==='income'?'Pemasukan baru':'Pengeluaran baru',body:t.name+' · '+rp(t.amount)+' · '+(t.date||'')}));
+ const accounts=new Map((next.accounts||[]).map(a=>[a.id,a.name]));
+ return (next.tx||[]).filter(t=>!before.has(t.id)&&t.amount>0&&(t.type==='income'||t.type==='expense')&&prefs[t.type]).map(t=>({event_key:t.type+':'+t.id,kind:t.type as 'income'|'expense',title:t.type==='income'?'Pemasukan baru':'Pengeluaran baru',body:t.name+' · '+rp(t.amount)+' · '+(t.type==='income'?'Ke ':'Dari ')+(accounts.get(t.account||'')||'rekening')+(t.date?' · '+t.date:'')}));
 }

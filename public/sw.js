@@ -4,10 +4,11 @@ self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(
 self.addEventListener('activate',event=>event.waitUntil(Promise.all([self.clients.claim(),caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('finora-brand-')&&k!==CACHE).map(k=>caches.delete(k))))])));
 self.addEventListener('fetch',event=>{const url=new URL(event.request.url);if(event.request.method!=='GET'||url.origin!==self.location.origin)return;if(event.request.mode==='navigate'){event.respondWith(fetch(event.request).catch(()=>caches.match('/offline.html')));return}if(url.pathname.startsWith('/brand/'))event.respondWith(caches.match(event.request).then(hit=>hit||fetch(event.request)))});
 
-// Payload-free Web Push deliberately keeps sensitive amounts off the lock screen.
+// Details are delivered only to devices that opted in; the browser decrypts Web Push.
 self.addEventListener('push',event=>{
+ let message;try{const m=event.data?.json();if(m&&typeof m.title==='string'&&typeof m.body==='string'&&typeof m.tag==='string')message=m}catch{}
  event.waitUntil(Promise.all([
- self.registration.showNotification('Finora · Pengingat keuangan',{body:'Ada notifikasi baru. Buka Finora untuk membaca detail.',icon:'/brand/logo-192.png',badge:'/brand/favicon.png',tag:'finora-inbox',renotify:true,data:{url:'/?notifications=1'}}),
+ self.registration.showNotification(message?'Finora · '+message.title:'Finora · Pengingat keuangan',{body:message?message.body:'Ada notifikasi baru. Buka Finora untuk membaca detail.',icon:'/brand/logo-192.png',badge:'/brand/favicon.png',tag:message?'finora-'+message.tag:'finora-inbox',renotify:!message,data:{url:'/?notifications=1'}}),
  self.clients.matchAll({type:'window',includeUncontrolled:true}).then(clients=>clients.forEach(client=>client.postMessage({type:'finora-notification'})))
  ]))
 });

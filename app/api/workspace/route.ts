@@ -33,22 +33,22 @@ export async function PUT(req:NextRequest){
  }
  // Notifications use the same committed workspace snapshot. A savepoint isolates
  // notification failures from the user's actual financial records.
- let notificationCount=0;await c.query('SAVEPOINT finora_notify');
+ let inserted:import('../../../lib/notifications').NotificationItem[]=[];await c.query('SAVEPOINT finora_notify');
  try{
   const q=async(sql:string,params:any[]=[]) => (await c.query(sql,params)).rows;
   const [setting]=await q('SELECT enabled,preferences FROM finora_notification_settings WHERE user_id=$1',[user.id]);
   if(setting?.enabled){
    const prefs=normalizePrefs(setting.preferences);
-   notificationCount=await insertNotifications(q,user.id,[...transactionNotifications(previous,body.data,prefs),...notificationRules(body.data,prefs,jakartaDay())]);
+   inserted=await insertNotifications(q,user.id,[...transactionNotifications(previous,body.data,prefs),...notificationRules(body.data,prefs,jakartaDay())]);
   }
  }catch(e){await c.query('ROLLBACK TO SAVEPOINT finora_notify');console.warn('Finora notification insert failed', (e as any)?.code||'unknown')}
  await c.query('RELEASE SAVEPOINT finora_notify');
  const update=await c.query('UPDATE finora_workspaces SET revision=revision+1,updated_at=now() WHERE user_id=$1 RETURNING revision',[user.id]);await c.query('COMMIT');
- if(notificationCount>0){
-  const task=notifyDevices(notificationQuery(process.env.DATABASE_URL!),user.id,process.env.FINORA_APP_ORIGIN||req.nextUrl.origin).catch(()=>console.warn('Finora background push failed'));
+ if(inserted.length>0){
+  const task=notifyDevices(notificationQuery(process.env.DATABASE_URL!),user.id,process.env.FINORA_APP_ORIGIN||req.nextUrl.origin,inserted).catch(()=>console.warn('Finora background push failed'));
   try{getCloudflareContext().ctx.waitUntil(task)}catch{await task}
  }
- return json({revision:update.rows[0].revision,notificationCount});
+ return json({revision:update.rows[0].revision,notificationCount:inserted.length});
  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
  }catch{return json({error:'Tidak berhasil menyimpan. Periksa koneksi dan coba lagi.'},503)}finally{await pool.end()}
 }

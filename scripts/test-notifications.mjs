@@ -44,3 +44,30 @@ try{
  assert.equal((await m.sendPush('https://fcm.googleapis.com/fcm/send/example',keys,'https://finora.example')).reason,'network');
 }finally{globalThis.fetch=originalFetch;}
 console.log('Passed: new transactions, transfer exclusion, overspending thresholds and push failure handling.');
+
+// Independent receiver implementation, with synthetic transaction data only.
+const {createECDH,randomBytes,hkdfSync,createDecipheriv}=await import('node:crypto');
+const receiver=createECDH('prime256v1');const ua=receiver.generateKeys();const auth=randomBytes(16);
+const message={title:'Pengeluaran baru',body:'Kopi Kenangan · Rp32.000 · Dari BCA',tag:'expense:synthetic'};
+const detail={p256dh:ua.toString('base64url'),auth:auth.toString('base64url'),message};
+function decrypt(payload){
+ const b=Buffer.from(payload),salt=b.subarray(0,16),rs=b.readUInt32BE(16),len=b[20],sender=b.subarray(21,21+len),cipher=b.subarray(21+len);
+ assert.equal(rs,4096);assert.equal(len,65);
+ const shared=receiver.computeSecret(sender);
+ const ikm=hkdfSync('sha256',shared,auth,Buffer.concat([Buffer.from('WebPush: info\0'),ua,sender]),32);
+ const key=hkdfSync('sha256',ikm,salt,Buffer.from('Content-Encoding: aes128gcm\0'),16);
+ const nonce=hkdfSync('sha256',ikm,salt,Buffer.from('Content-Encoding: nonce\0'),12);
+ const decipher=createDecipheriv('aes-128-gcm',key,nonce);decipher.setAuthTag(cipher.subarray(-16));
+ const plain=Buffer.concat([decipher.update(cipher.subarray(0,-16)),decipher.final()]);
+ assert.equal(plain.at(-1),2);return JSON.parse(plain.subarray(0,-1).toString());
+}
+const first=await m.encryptPush(detail),second=await m.encryptPush(detail);
+assert.deepEqual(decrypt(first),message);assert.notDeepEqual(first,second);
+assert(!Buffer.from(first).includes(Buffer.from('Kopi Kenangan')));
+try{
+ globalThis.fetch=async(url,options)=>{assert.equal(options.headers['Content-Encoding'],'aes128gcm');assert.deepEqual(decrypt(options.body),message);return new Response(null,{status:201})};
+ assert((await m.sendPush('https://fcm.googleapis.com/fcm/send/example',keys,'https://finora.example',detail)).accepted);
+}finally{globalThis.fetch=originalFetch}
+const detailed=m.transactionNotifications({tx:[]},{accounts:[{id:'bca',name:'BCA'}],tx:[{...incoming,account:'bca'},{...outgoing,account:'bca'}]},m.defaults);
+assert(detailed[0].body.includes('Ke BCA'));assert(detailed[1].body.includes('Dari BCA'));
+console.log('PASS: encrypted Web Push decrypts with independent RFC 8291 receiver; correct account labels.');
