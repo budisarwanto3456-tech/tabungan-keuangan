@@ -15,7 +15,7 @@
 .splash-motion.splash-leaving .splash-media,.splash-motion.splash-leaving .splash-wait{opacity:0}
 .splash-wait{position:absolute;bottom:calc(12% + env(safe-area-inset-bottom,0px));display:flex;gap:6px;align-items:center;font-size:12px;color:#62725b;transition:opacity .18s ease}
 .splash-accessible{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-@media(prefers-reduced-motion:reduce){.splash-motion .splash-media,.splash-wait{transition:none}}
+@media(prefers-reduced-motion:reduce){.splash-motion .splash-media,.splash-wait{transition:none}.splash-motion video{visibility:hidden}}
 /* Three simple original banknote/coin shapes; animation uses composited transforms. */
 .money-loader{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;vertical-align:middle;flex:none}
 .money-loader-art{position:relative;width:74px;height:47px;display:block}

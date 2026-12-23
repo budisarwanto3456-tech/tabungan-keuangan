@@ -20,7 +20,7 @@ export function SplashScreen({ready,onDone}:{ready:boolean;onDone:(done:boolean)
  const [leaving,setLeaving]=useState(false);
  useEffect(()=>{
   if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){setPhase('static');return}
-  setPhase('playing');
+  setPhase(p=>p==='boot'?'playing':p);
   // A stalled download or unsupported decoder must not keep users on the splash.
   const timeout=window.setTimeout(()=>setPhase(p=>p==='playing'?'static':p),6500);
   return()=>clearTimeout(timeout);
@@ -41,9 +41,9 @@ export function SplashScreen({ready,onDone}:{ready:boolean;onDone:(done:boolean)
   return()=>clearTimeout(timeout);
  },[ready,phase,onDone]);
  return <div className={'finora-splash splash-motion'+(leaving?' splash-leaving':'')} aria-busy={!ready||phase==='boot'||phase==='playing'}>
-  {(phase==='playing'||phase==='ended')&&<video ref={video} className="splash-media" src="/motion/finora-splash-white-v1.mp4" autoPlay muted playsInline preload="auto" disablePictureInPicture aria-hidden="true" onEnded={()=>setPhase('ended')} onError={()=>setPhase('static')}/>}
+  {(phase==='boot'||phase==='playing'||phase==='ended')&&<video ref={video} className="splash-media" src="/motion/finora-splash-white-v1.mp4" muted playsInline preload="auto" disablePictureInPicture aria-hidden="true" onEnded={()=>setPhase('ended')} onError={()=>setPhase('static')}/>}
   {phase==='static'&&<img className="splash-media" src="/motion/finora-splash-still-v1.webp" alt="Finora" width={540} height={960} fetchPriority="high"/>}
-  {phase==='boot'&&<span className="splash-accessible">Finora</span>}
+  <span className="splash-accessible">Finora</span>
   {!ready&&(phase==='ended'||phase==='static')&&<div className="splash-wait" role="status"><MoneyLoader small label="Menyiapkan Finora"/><span>Menyiapkan Finora…</span></div>}
  </div>
 }

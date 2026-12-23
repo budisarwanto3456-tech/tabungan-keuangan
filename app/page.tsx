@@ -44,6 +44,8 @@ function App(){
  const dataRef=useRef(data),saveLock=useRef(false),retryCount=useRef(0);dataRef.current=data;
  const [authChecked,setAuthChecked]=useState(false),[showLogin,setShowLogin]=useState(true),[onboard,setOnboard]=useState(false),[saveFailure,setSaveFailure]=useState('');
  const unreadNotifications=useNotificationBadge(cloudUser?.id);
+ // The system launch matches the white motion; restore the chosen theme after startup.
+ useEffect(()=>{document.querySelector('meta[name="theme-color"]')?.setAttribute('content',splashDone&&ready&&authChecked&&!showLogin&&dark?'#131315':'#fdfdfd')},[splashDone,ready,authChecked,showLogin,dark]);
  useEffect(()=>{const params=new URLSearchParams(window.location.search);if(params.get('notifications')==='1'){setPage('Notifications');history.replaceState(null,'','/')}const handler=(event:MessageEvent)=>{if(event.data?.type==='finora-open-notifications'){setPage('Notifications');window.scrollTo(0,0)}};navigator.serviceWorker?.addEventListener('message',handler);return()=>navigator.serviceWorker?.removeEventListener('message',handler)},[]);
  const [aiConfigured,setAiConfigured]=useState(false),[aiBusy,setAiBusy]=useState(false),[aiAnswer,setAiAnswer]=useState(''),[aiError,setAiError]=useState('');
  useEffect(()=>{if(page!=='Insight'||!cloudUser)return;let active=true;fetch('/api/ai',{cache:'no-store'}).then(r=>r.json()).then(j=>{if(active)setAiConfigured(!!j.configured)}).catch(()=>{if(active)setAiConfigured(false)});return()=>{active=false}},[page,cloudUser?.id]);
