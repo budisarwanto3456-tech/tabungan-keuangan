@@ -9,19 +9,13 @@
 }
 .app .account-hero{background-image:radial-gradient(ellipse at 100% 0%,#b7f54c38,transparent 62%),linear-gradient(145deg,#ffffff38,transparent 52%,#a6f3000c)}
 .app.dark .account-hero{background-image:radial-gradient(ellipse at 100% 0%,#a6f3001c,transparent 62%),linear-gradient(145deg,#ffffff06,transparent 52%,#a6f3000b)}
-/* Proportional full-screen zoom: the square emblem never stretches. */
-.finora-splash{min-height:100vh;min-height:100dvh;display:grid;place-items:center;background:#fafcf8;color:#26351a;overflow:hidden;position:relative;isolation:isolate}
-.finora-splash.splash-dark{background:#141614;color:#dbe9d0}
-.splash-center{position:relative;display:grid;place-items:center;width:72px;height:72px}
-.splash-emblem{position:relative;z-index:2;width:72px;height:72px;border-radius:20px;background:#070908;box-shadow:0 8px 24px #a6f30025;animation:splash-open 1.15s cubic-bezier(.16,1,.3,1) both}
-.splash-emblem img{display:block;width:72px;height:72px;border-radius:inherit;object-fit:cover}
-.splash-money{position:absolute;top:92px;width:180px;text-align:center;animation:splash-money-in .65s .8s both}
-.splash-leaving .splash-emblem{animation:splash-expand 1s cubic-bezier(.5,.01,.5,1) both}
-.splash-leaving .splash-money{animation:splash-money-out .25s ease both}
-@keyframes splash-open{0%{transform:scale(.45);opacity:0}65%{transform:scale(1.08);opacity:1}100%{transform:scale(1);opacity:1}}
-@keyframes splash-expand{0%{transform:scale(1);opacity:1;border-radius:20px}77%{transform:scale(var(--splash-zoom,32));opacity:1;border-radius:0}100%{transform:scale(var(--splash-zoom,32));opacity:0;border-radius:0}}
-@keyframes splash-money-in{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
-@keyframes splash-money-out{to{opacity:0;transform:translateY(6px)}}
+/* The supplied white motion is fitted without stretching or cropping the logo. */
+.finora-splash.splash-motion{position:fixed;inset:0;z-index:100;overflow:hidden;isolation:isolate;display:grid;place-items:center;background:#fdfdfd;color:#26351a}
+.splash-motion .splash-media{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;pointer-events:none;transition:opacity .26s ease}
+.splash-motion.splash-leaving .splash-media,.splash-motion.splash-leaving .splash-wait{opacity:0}
+.splash-wait{position:absolute;bottom:calc(12% + env(safe-area-inset-bottom,0px));display:flex;gap:6px;align-items:center;font-size:12px;color:#62725b;transition:opacity .18s ease}
+.splash-accessible{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(prefers-reduced-motion:reduce){.splash-motion .splash-media,.splash-wait{transition:none}}
 /* Three simple original banknote/coin shapes; animation uses composited transforms. */
 .money-loader{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;vertical-align:middle;flex:none}
 .money-loader-art{position:relative;width:74px;height:47px;display:block}
@@ -47,7 +41,7 @@
 .wallet-card .wallet-top,.wallet-card .wallet-bottom,.wallet-card .wallet-chip-row{position:relative;z-index:1}
 @keyframes wallet-glass{0%,22%{transform:translateX(0) skewX(-23deg)}58%,100%{transform:translateX(460%) skewX(-23deg)}}
 @media(prefers-reduced-motion:reduce){
- .splash-emblem,.splash-money,.splash-leaving .splash-emblem,.splash-leaving .splash-money,.money-note,.money-coin,.wallet-sheen::after{animation:none!important}
+ .money-note,.money-coin,.wallet-sheen::after{animation:none!important}
  .app .wallet-card{transform:none!important;transition:none!important}
 }
 
