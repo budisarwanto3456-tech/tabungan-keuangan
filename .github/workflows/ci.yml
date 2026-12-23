@@ -10,6 +10,7 @@ jobs:
         node-version: 22
     - run: npm ci
     - run: node --experimental-strip-types scripts/test-financial.mjs
+    - run: node --experimental-strip-types scripts/test-receipt-auto.mjs
     - run: node scripts/test-account.mjs
     - run: node scripts/test-notifications.mjs
     - run: npm run build
