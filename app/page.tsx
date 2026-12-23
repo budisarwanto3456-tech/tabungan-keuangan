@@ -8,7 +8,7 @@ import AuthScreen from './auth-screen';
 import {MoneyLoader,SplashScreen} from './money-loader';
 
 import {UserRound} from 'lucide-react';
-import {balances, validateWorkspace, canonical, mergeWorkspace} from '../lib/financial';
+import {balances, validateWorkspace, canonical, mergeWorkspace, fundAccount} from '../lib/financial';
 
 import {GoalArt,GoalPicker} from './goal-icons';
 import {InstallApp} from './pwa';
@@ -117,21 +117,28 @@ function App(){
  const filteredTx=useMemo(()=>{if(page!=='Transaksi')return [];const q=query.toLowerCase();return sortTx.filter(t=>(filter==='all'||filter===t.type)&&(t.name+' '+t.category).toLowerCase().includes(q))},[page,sortTx,filter,query]);
  const txWindow=useMemo(()=>pageOf(filteredTx,txPage),[filteredTx,txPage]);
  const navigate=(p:string)=>{setPage(p);setMenu(false);setQuery('');setFilter('all');setTxPage(0);window.scrollTo({top:0,behavior:'instant'})};
- const open=(kind:string,item?:any,extra?:any)=>{if(kind==='tx'&&!data.accounts.length){navigate('Rekening');setToast('Tambahkan rekening untuk mulai mencatat transaksi.');return;}setModal(kind);setEdit(item||null);setErr('');setForm(item?{...item}:{name:'',amount:'',initial:'',type:kind==='tx'?'expense':'Bank',account:data.accounts[0]?.id||'',to:data.accounts[1]?.id||'',category:kind==='debts'?'Utang':kind==='tx'?categories[0]:kind==='events'?'Tagihan':kind==='goals'?'emergency':'',date:today(),target:'',...extra})};
+ const open=(kind:string,item?:any,extra?:any)=>{if(kind==='tx'&&!data.accounts.length){navigate('Rekening');setToast('Tambahkan rekening untuk mulai mencatat transaksi.');return;}setModal(kind);setEdit(item||null);setErr('');setForm(item?{...item,...(kind==='accounts'?{fundingMode:'opening',fundingDate:today()}:{} )}:{name:'',amount:'',initial:'',fundingMode:kind==='accounts'?'income':undefined,fundingDate:kind==='accounts'?today():undefined,type:kind==='tx'?'expense':'Bank',account:data.accounts[0]?.id||'',to:data.accounts[1]?.id||'',category:kind==='debts'?'Utang':kind==='tx'?categories[0]:kind==='events'?'Tagihan':kind==='goals'?'emergency':'',date:today(),target:'',...extra})};
  const change=(k:string,v:any)=>setForm((f:any)=>({...f,[k]:v}));
  const save=()=>{
   if(!modal)return;
   const k=modal as keyof Data;
   const obj:any={...form,name:typeof form.name==='string'?form.name.trim():'',id:edit?.id||uid(),amount:Number(form.amount),initial:Number(form.initial)||0,target:Number(form.target)||0,color:form.color||colors[data.accounts.length%colors.length]};
-  if(k==='accounts'){obj.initial=Number(form.initial);delete obj.amount}
+  let fundingTx:Tx|undefined;
+  if(k==='accounts'){
+   obj.initial=Number(form.initial);delete obj.amount;delete obj.fundingMode;delete obj.fundingDate;
+   const funding=fundAccount(obj,form.fundingMode==='income'?'income':'opening',uid(),form.fundingDate||today());
+   Object.assign(obj,funding.account);fundingTx=funding.transaction;
+  }
+  delete obj.fundingMode;delete obj.fundingDate;
   if(k==='tx'&&obj.type!=='transfer')delete obj.to;
   if(k==='tx'&&obj.type==='transfer')obj.category='Transfer';
   const current=dataRef.current;
-  const next={...current,[k]:edit?(current[k] as any[]).map(x=>x.id===edit.id?obj:x):[...current[k],obj]};
+  const next:Data={...current,[k]:edit?(current[k] as any[]).map(x=>x.id===edit.id?obj:x):[...current[k],obj]};
+  if(fundingTx)next.tx=[...current.tx,fundingTx];
   if(edit&&!(current[k] as any[]).some(x=>x.id===edit.id)){setErr('Catatan telah berubah. Buka kembali formulir.');return}
   const error=validateWorkspace(next,current);
   if(error){setErr(error);return}
-  setData(next);setModal(null);setToast('Perubahan dicatat');
+  dataRef.current=next;setData(next);setModal(null);setToast(fundingTx?'Dana awal dicatat sebagai pemasukan':'Perubahan dicatat');
  };
  const remove=(k:keyof Data,id:string)=>{
   if(!confirm('Hapus data ini?'))return;
@@ -200,7 +207,7 @@ function App(){
  <nav className="bottom-nav" aria-label="Navigasi utama">{([['Overview','Beranda',Home],['Transaksi','Transaksi',ReceiptText],['Scan','Scan',ScanLine],['Rekening','Rekening',Wallet],['Akun','Akun',UserRound]] as const).map(([key,label,I])=><button key={key} className={(page===key||(key==='Akun'&&page==='Notifications')?'active ':'')+(key==='Scan'?'scan-tab':'')} aria-current={page===key||(key==='Akun'&&page==='Notifications')?'page':undefined} onClick={()=>navigate(key)}><span><I size={key==='Scan'?29:22}/></span><small>{label}</small></button>)}</nav>
  {modal&&<div className="modal-backdrop" onClick={()=>setModal(null)}><div className="modal" onClick={e=>e.stopPropagation()}><div className="card-head"><div><h2>{edit?'Edit':'Tambah'} {({tx:'transaksi',accounts:'rekening',goals:'target tabungan',budgets:'anggaran',debts:'utang / piutang',assets:'aset',events:'jadwal',wish:'wishlist'} as any)[modal]}</h2><p>Lengkapi detail di bawah ini.</p></div><button className="icon-btn" onClick={()=>setModal(null)}><X/></button></div><form onSubmit={e=>{e.preventDefault();save()}}>{modal==='tx'&&<div className="segmented">{['expense','income','transfer'].map(t=><button type="button" key={t} className={form.type===t?'selected':''} onClick={()=>{change('type',t);change('category',t==='income'?'Gaji':t==='transfer'?'Transfer':categories[0])}}>{t==='expense'?'Pengeluaran':t==='income'?'Pemasukan':'Transfer'}</button>)}</div>}
  {modal==='budgets'?<label>Kategori<select value={form.name} onChange={e=>change('name',e.target.value)}><option value="">Pilih kategori</option>{categories.map(c=><option key={c}>{c}</option>)}</select></label>:<label>Nama<input required placeholder="Contoh: Belanja bulanan" value={form.name} onChange={e=>change('name',e.target.value)}/></label>}
- {modal==='accounts'?<><label>Jenis rekening<select value={form.type} onChange={e=>change('type',e.target.value)}><option>Bank</option><option>E-wallet</option><option>Cash</option></select></label><label>Saldo awal (Rp)<input type="number" min="0" value={form.initial} onChange={e=>change('initial',e.target.value)}/></label></>:<label>{modal==='goals'?'Dana terkumpul':'Nominal (Rp)'}<input required type="number" min={modal==='goals'?0:1} value={form.amount} onChange={e=>change('amount',e.target.value)}/></label>}
+ {modal==='accounts'?<><label>Jenis rekening<select value={form.type} onChange={e=>change('type',e.target.value)}><option>Bank</option><option>E-wallet</option><option>Cash</option></select></label><label>{edit?'Saldo sebelum transaksi (Rp)':'Dana awal rekening (Rp)'}<input type="number" min="0" step="1" value={form.initial} onChange={e=>change('initial',e.target.value)}/></label>{Number(form.initial)>0&&<><label>Catat dana awal sebagai<select value={form.fundingMode||'opening'} onChange={e=>change('fundingMode',e.target.value)}><option value="income">Pemasukan (uang baru masuk)</option><option value="opening">Saldo awal (uang sudah dimiliki)</option></select></label>{form.fundingMode==='income'?<><label>Tanggal pemasukan<input required type="date" value={form.fundingDate||today()} onChange={e=>change('fundingDate',e.target.value)}/></label><p className="note">Nominal ini masuk ke riwayat transaksi dan laporan pemasukan pada tanggal terpilih. Saldo rekening hanya bertambah sekali.</p></>:<p className="note">Saldo awal menambah total saldo saja, bukan pemasukan. Jika uang berasal dari rekening Finora lain, gunakan fitur Transfer.</p>}</>}{edit&&<p className="note">Untuk mencatat uang baru setelah rekening dibuat, gunakan Transaksi. Pengubahan saldo sebelum transaksi tidak mengubah transaksi lama.</p>}</>:<label>{modal==='goals'?'Dana terkumpul':'Nominal (Rp)'}<input required type="number" min={modal==='goals'?0:1} value={form.amount} onChange={e=>change('amount',e.target.value)}/></label>}
  {modal==='tx'&&<><label>Rekening<select value={form.account} onChange={e=>change('account',e.target.value)}><option value="">Pilih rekening</option>{data.accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>{form.type==='transfer'?<label>Rekening tujuan<select value={form.to} onChange={e=>change('to',e.target.value)}><option value="">Pilih tujuan</option>{data.accounts.filter(a=>a.id!==form.account).map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>:<label>Kategori<select value={form.category} onChange={e=>change('category',e.target.value)}>{(form.type==='income'?['Gaji','Bonus','Freelance','Usaha','Lainnya']:categories).map(c=><option key={c}>{c}</option>)}</select></label>}</>}
  {modal==='goals'&&<><label>Target total (Rp)<input required type="number" min="1" value={form.target} onChange={e=>change('target',e.target.value)}/></label><GoalPicker value={form.category} onChange={v=>change('category',v)}/></>}
  {modal==='debts'&&<label>Jenis<select value={form.category} onChange={e=>change('category',e.target.value)}><option>Utang</option><option>Piutang</option></select></label>}

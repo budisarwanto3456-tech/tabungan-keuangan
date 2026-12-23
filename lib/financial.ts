@@ -27,6 +27,11 @@ export function balances(data:Workspace):Map<string,number>{
  }
  return result;
 }
+/** Opening money is represented once: either opening balance, or an income record. */
+export function fundAccount<T extends {id:string;name:string;initial:number}>(account:T,mode:'opening'|'income',transactionId:string,date:string){
+ if(mode!=='income'||!money(account.initial,1))return {account,transaction:undefined};
+ return {account:{...account,initial:0},transaction:{id:transactionId,name:('Dana awal '+account.name).slice(0,200),type:'income' as const,amount:account.initial,account:account.id,category:'Lainnya',date}};
+}
 export function validateWorkspace(data:any,previous?:Workspace):string|null{
  if(!object(data))return 'Data tidak valid.';
  const ws=data as Workspace;

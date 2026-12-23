@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {validateWorkspace,balances,mergeWorkspace,validDate} from '../lib/financial.ts';
+import {validateWorkspace,balances,mergeWorkspace,validDate,fundAccount} from '../lib/financial.ts';
 const a={id:'a',name:'A',initial:0,type:'Bank',color:'#fff'},b={...a,id:'b',name:'B'};
 const income={id:'i',name:'Gaji',type:'income',amount:1000,account:'a',category:'Gaji',date:'2026-12-23'};
 const expense={id:'e',name:'Makan',type:'expense',amount:800,account:'a',category:'Makanan & Minuman',date:'2026-12-23'};
@@ -41,3 +41,26 @@ assert.equal(mergeWorkspace(base,{...base,tx:[income,{...expense,name:'local'}]}
 assert.equal(mergeWorkspace(base,moved,moved).tx.length,3);
 assert.equal(mergeWorkspace(base,{...base,tx:[...base.tx,{...expense,id:'x',amount:150}]},{...base,tx:[...base.tx,{...expense,id:'y',amount:150}]}),null);
 console.log('Financial invariants and independent record sync: PASS');
+
+const funded={...a,id:'new',name:'Rekening baru',initial:500000};
+const incomeFunding=fundAccount(funded,'income','fund-new','2026-12-23');
+const incomeWs={...base,accounts:[...base.accounts,incomeFunding.account],tx:[...base.tx,incomeFunding.transaction]};
+assert.equal(incomeFunding.account.initial,0);
+assert.equal(incomeFunding.transaction.amount,500000);
+assert.equal(validateWorkspace(incomeWs,base),null);
+assert.equal(balances(incomeWs).get('new'),500000);
+const openingFunding=fundAccount(funded,'opening','unused','2026-12-23');
+assert.equal(openingFunding.transaction,undefined);
+const openingWs={...base,accounts:[...base.accounts,openingFunding.account]};
+assert.equal(balances(openingWs).get('new'),500000);
+assert.equal(validateWorkspace(openingWs,base),null);
+assert.equal(validateWorkspace(incomeWs,openingWs),null);
+assert.equal(fundAccount(incomeFunding.account,'income','repeat','2026-12-23').transaction,undefined);
+assert.equal(fundAccount({...funded,initial:0},'income','zero','2026-12-23').transaction,undefined);
+assert.equal(fundAccount({...funded,initial:0.5},'income','bad','2026-12-23').transaction,undefined);
+assert.equal(fundAccount({...funded,initial:-1},'income','bad','2026-12-23').transaction,undefined);
+const {summarizeMonth}=await import('../lib/dashboard-summary.ts');
+assert.equal(summarizeMonth(incomeWs.tx,'2026-12').income,501000);
+assert.equal(summarizeMonth(openingWs.tx,'2026-12').income,1000);
+assert.equal(summarizeMonth(incomeWs.tx,'2026-11').income,0);
+console.log('Account funding: no double-counting, opening balance, income, conversion and month totals PASS');
