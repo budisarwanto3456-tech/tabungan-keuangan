@@ -34,3 +34,9 @@ Menu Scan menyediakan dua input terpisah. **Ambil foto struk** menggunakan nativ
 - Pengguna baru melihat lima slide pengenalan sebelum login. Sesi cloud yang masih aktif langsung memuat workspace Neon. Tidak ada mode demo atau akses tamu.
 - Beranda mobile hanya menampilkan saldo, pemasukan/pengeluaran, fitur lain, dan arus kas. Menu Scan memuat OCR, catat manual (pemasukan/pengeluaran/transfer), dan pemilih periode laporan. Riwayat transaksi menampilkan semua tanggal dan dapat dibuka untuk edit atau hapus. Pengaturan berisi privasi saldo, tema, notifikasi, serta kontrol akun dan penyimpanan.
 - Lima ilustrasi WebP orisinal digunakan ulang pada rotasi login dan onboarding.
+
+## Akun dan keamanan
+- Navigasi mobile: Beranda, Transaksi, Scan, Rekening, Akun. Tabungan berada di Fitur lainnya.
+- Halaman Akun berisi detail identitas, tanggal pendaftaran, sesi aktif, tema/privasi, notifikasi, pemasangan PWA, ekspor cadangan JSON, dan keluar akun.
+- Endpoint akun memerlukan sesi serta pemeriksaan origin untuk mutasi. Perubahan kata sandi memverifikasi sandi lama, menerapkan panjang 12–128 karakter, membatasi percobaan, dan merotasi sesi perangkat saat ini sekaligus mengakhiri sesi lainnya. Keluar dari perangkat lain memerlukan sandi saat ini.
+- Uji validasi dengan `node scripts/test-account.mjs`. Tidak ada perubahan tabel finansial.

@@ -1,0 +1,8 @@
+export const validCurrentPassword=(value:unknown):value is string=>typeof value==='string'&&value.length>=12&&value.length<=128;
+export function passwordChangeError(current:unknown,next:unknown,confirmation:unknown):string|null{
+ if(!validCurrentPassword(current))return 'Masukkan kata sandi saat ini.';
+ if(!validCurrentPassword(next))return 'Kata sandi baru harus 12–128 karakter.';
+ if(next===current)return 'Pilih kata sandi yang berbeda dari sebelumnya.';
+ if(next!==confirmation)return 'Konfirmasi kata sandi baru tidak cocok.';
+ return null;
+}
