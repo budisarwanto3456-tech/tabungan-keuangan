@@ -1,0 +1,31 @@
+name: Deploy isolated auth QA
+on:
+  push:
+    branches: [feat/secure-auth-methods]
+permissions:
+  contents: read
+concurrency:
+  group: finora-auth-qa
+  cancel-in-progress: true
+jobs:
+  deploy-qa:
+    if: github.ref == 'refs/heads/feat/secure-auth-methods'
+    runs-on: ubuntu-latest
+    environment: finora-auth-qa
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node --experimental-strip-types --test scripts/test-auth-methods.mjs
+      - run: npm run build:cloudflare
+      - name: Generate isolated Worker config
+        run: |
+          node -e 'const fs = require("node:fs"); const c = JSON.parse(fs.readFileSync("wrangler.jsonc", "utf8")); c.name = "finora-auth-qa"; delete c.triggers; delete c.ai; c.preview_urls = false; c.keep_vars = true; fs.writeFileSync("wrangler.qa.jsonc", JSON.stringify(c, null, 2));'
+      - name: Deploy QA Worker only
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_QA_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: a67f7529f50423b4ca5d2dae923f9dd9
+        run: npx wrangler deploy --config wrangler.qa.jsonc --name finora-auth-qa
