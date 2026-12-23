@@ -1,0 +1,13 @@
+# Finora: passkeys and OAuth
+
+Existing users sign in with password first. Link Google/GitHub in Account > Metode masuk, after re-entering password. No automatic email-based linking or new OAuth registrations. Passkeys use device verification and store public-key data only; the OS may offer biometrics or PIN. Removing a login method revokes other sessions. The existing password remains available.
+
+## Staging then production
+
+1. Create an isolated Neon test database with the current schemas, and run `neon/005_auth_methods.sql`. Use a dummy account, not real finance records. Back up production before applying migration there. Migration is additive and transaction-wrapped.
+2. Prepare an isolated Cloudflare Worker preview using the test database and invite code. Configure `FINORA_APP_ORIGIN` and `FINORA_AUTH_ORIGIN` to the exact HTTPS origin (no trailing slash).
+3. Create separate OAuth apps for staging and production. Both callback URLs use `/api/auth-methods` on the configured origin. The production callback is `https://finora.budisarwanto3456.workers.dev/api/auth-methods`.
+4. Google Auth Platform: create a Web application OAuth client, set consent-screen app name Finora, test audience/test users, add exact authorized redirect URI. Scopes: `openid email`. GitHub Developer settings > OAuth Apps > New OAuth App: Finora, homepage set to origin, authorization callback to exact `/api/auth-methods` URL. Do not add repository access.
+5. Cloudflare Worker runtime variables and secrets: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`. Keep secrets only in encrypted runtime secret storage. Never place in GitHub, client code, build logs or chat. Enable `FINORA_AUTH_METHODS_ENABLED=true` only once the staging schema and settings are ready. Without flag the new methods stay disabled; password login remains unaffected.
+6. Run `node --experimental-strip-types --test scripts/test-auth-methods.mjs` (synthetic crypto tests; external providers are mocked), all existing CI checks and a preview build. Manually test link, logout, sign-in with each provider, unlink, unlinked identity rejection, wrong password, duplicate/replay rejection, and password recovery. On actual iPhone/Android verify passkey enrollment, sign-out, Face ID/fingerprint sign-in, canceled verification and password fallback. Do not merge until full end-to-end tests pass.
+7. Production rollout: back up DB, run migration, deploy after CI, configure runtime secrets and exact production OAuth clients, then enable flag when ready. Disable flag immediately if any auth regression; old password route is unchanged.
