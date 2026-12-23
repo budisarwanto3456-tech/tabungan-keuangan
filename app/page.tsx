@@ -64,6 +64,7 @@ function App(){
   try{
    const x=await cloudRequest('/api/workspace','PUT',{data:JSON.parse(snapshot),revision:cloudRev});
    retryCount.current=0;setCloudRev(x.revision);setCloudSaved(snapshot);
+   if(x.notificationCount>0)window.dispatchEvent(new Event('finora-notifications-changed'));
   }catch(e){
    const status=(e as any).status;
    if(status===409){

@@ -1,4 +1,7 @@
 import {NextRequest} from 'next/server';
+import {getCloudflareContext} from '@opennextjs/cloudflare';
+import {insertNotifications,notificationQuery,notifyDevices} from '../../../lib/notification-server';
+import {normalizePrefs,notificationRules,transactionNotifications,jakartaDay} from '../../../lib/notifications';
 import {db,json,sameOrigin,currentUser,MODULES} from '../../../lib/neon';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
@@ -28,7 +31,24 @@ export async function PUT(req:NextRequest){
   if(removed.length)await c.query('DELETE FROM '+table+' WHERE user_id=$1 AND record_id=ANY($2::text[])',[user.id,removed]);
   if(records.length)await c.query("INSERT INTO "+table+" (user_id,record_id,position,payload) SELECT $1,x.item->>'id',x.ordinality-1,x.item FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS x(item,ordinality) ON CONFLICT(user_id,record_id) DO UPDATE SET position=excluded.position,payload=excluded.payload WHERE "+table+".position IS DISTINCT FROM excluded.position OR "+table+".payload IS DISTINCT FROM excluded.payload",[user.id,JSON.stringify(records)]);
  }
- const update=await c.query('UPDATE finora_workspaces SET revision=revision+1,updated_at=now() WHERE user_id=$1 RETURNING revision',[user.id]);await c.query('COMMIT');return json({revision:update.rows[0].revision});
+ // Notifications use the same committed workspace snapshot. A savepoint isolates
+ // notification failures from the user's actual financial records.
+ let notificationCount=0;await c.query('SAVEPOINT finora_notify');
+ try{
+  const q=async(sql:string,params:any[]=[]) => (await c.query(sql,params)).rows;
+  const [setting]=await q('SELECT enabled,preferences FROM finora_notification_settings WHERE user_id=$1',[user.id]);
+  if(setting?.enabled){
+   const prefs=normalizePrefs(setting.preferences);
+   notificationCount=await insertNotifications(q,user.id,[...transactionNotifications(previous,body.data,prefs),...notificationRules(body.data,prefs,jakartaDay())]);
+  }
+ }catch(e){await c.query('ROLLBACK TO SAVEPOINT finora_notify');console.warn('Finora notification insert failed', (e as any)?.code||'unknown')}
+ await c.query('RELEASE SAVEPOINT finora_notify');
+ const update=await c.query('UPDATE finora_workspaces SET revision=revision+1,updated_at=now() WHERE user_id=$1 RETURNING revision',[user.id]);await c.query('COMMIT');
+ if(notificationCount>0){
+  const task=notifyDevices(notificationQuery(process.env.DATABASE_URL!),user.id,process.env.FINORA_APP_ORIGIN||req.nextUrl.origin).catch(()=>console.warn('Finora background push failed'));
+  try{getCloudflareContext().ctx.waitUntil(task)}catch{await task}
+ }
+ return json({revision:update.rows[0].revision,notificationCount});
  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
  }catch{return json({error:'Tidak berhasil menyimpan. Periksa koneksi dan coba lagi.'},503)}finally{await pool.end()}
 }

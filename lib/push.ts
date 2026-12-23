@@ -27,8 +27,13 @@ export async function vapidAuthorization(endpoint:string,keys:{public_key:string
  return 'vapid t='+token+'.'+b64url(sig)+', k='+keys.public_key;
 }
 export async function sendPush(endpoint:string,keys:{public_key:string;private_key:string},origin:string){
- const authorization=await vapidAuthorization(endpoint,keys,origin);
- // Fixed provider allowlist and no redirects prevent arbitrary outbound requests.
- const r=await fetch(endpoint,{method:'POST',headers:{Authorization:authorization,TTL:'3600',Urgency:'normal','Content-Length':'0'},redirect:'error',signal:AbortSignal.timeout(10000)});
- return {accepted:r.ok,expired:r.status===404||r.status===410,status:r.status};
+ let authorization:string;
+ try{authorization=await vapidAuthorization(endpoint,keys,origin)}catch{return {accepted:false,expired:false,status:0,reason:'key' as const}}
+ // Fixed-length empty body: the Worker sets Content-Length; no redirects.
+ try{
+  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),8000);
+  try{const r=await fetch(endpoint,{method:'POST',headers:{Authorization:authorization,TTL:'3600',Urgency:'normal'},body:new Uint8Array(0),redirect:'error',signal:controller.signal});
+   return {accepted:r.ok,expired:r.status===404||r.status===410,status:r.status,reason:r.ok?'accepted':'provider'};
+  }finally{clearTimeout(timer)}
+ }catch{return {accepted:false,expired:false,status:0,reason:'network' as const}}
 }

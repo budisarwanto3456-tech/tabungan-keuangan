@@ -18,3 +18,26 @@ const jwt=authorization.match(/t=([^,]+)/)[1];const [head,claims,sig]=jwt.split(
 assert.equal(JSON.parse(Buffer.from(claims,'base64url')).aud,'https://fcm.googleapis.com');
 assert(await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},pair.publicKey,Buffer.from(sig,'base64url'),new TextEncoder().encode(head+'.'+claims)));
 console.log('Passed: notification rules, Jakarta date, endpoint validation and VAPID signature');
+
+const incoming={id:'new-income',name:'Gaji',amount:1000000,type:'income',date:'2026-12-23'};
+const outgoing={id:'new-expense',name:'Belanja',amount:850000,type:'expense',date:'2026-12-23'};
+const transfer={id:'transfer',name:'Pindah dana',amount:400000,type:'transfer',date:'2026-12-23'};
+const next={tx:[incoming,outgoing,transfer]};
+const changes=m.transactionNotifications({tx:[]},next,m.defaults);
+assert.equal(changes.length,2);assert(changes.some(x=>x.kind==='income'));assert(changes.some(x=>x.kind==='expense'));
+assert.equal(m.transactionNotifications(next,next,m.defaults).length,0);
+assert.equal(m.transactionNotifications({tx:[incoming]},next,{...m.defaults,expense:false}).length,0);
+assert(m.notificationRules(next,m.defaults,'2026-12-23').some(x=>x.event_key==='overspend:2026-12:80'));
+assert(m.notificationRules({tx:[incoming,{...outgoing,amount:1000000}]},m.defaults,'2026-12-23').some(x=>x.event_key==='overspend:2026-12:100'));
+assert(!m.notificationRules({tx:[outgoing]},m.defaults,'2026-12-23').some(x=>x.kind==='overspend'));
+assert(!m.notificationRules(next,{...m.defaults,overspend:false},'2026-12-23').some(x=>x.kind==='overspend'));
+const originalFetch=globalThis.fetch;
+try{
+ globalThis.fetch=async(url,options)=>{assert.equal(options.body.byteLength,0);assert(!Object.hasOwn(options.headers,'Content-Length'));return new Response(null,{status:201})};
+ assert.equal((await m.sendPush('https://fcm.googleapis.com/fcm/send/example',keys,'https://finora.example')).accepted,true);
+ globalThis.fetch=async()=>new Response(null,{status:410});
+ assert.equal((await m.sendPush('https://fcm.googleapis.com/fcm/send/example',keys,'https://finora.example')).expired,true);
+ globalThis.fetch=async()=>{throw new Error('simulated network error')};
+ assert.equal((await m.sendPush('https://fcm.googleapis.com/fcm/send/example',keys,'https://finora.example')).reason,'network');
+}finally{globalThis.fetch=originalFetch;}
+console.log('Passed: new transactions, transfer exclusion, overspending thresholds and push failure handling.');
