@@ -43,6 +43,8 @@ export async function GET(r:NextRequest){
  const callback=r.nextUrl.searchParams.has('code')||r.nextUrl.searchParams.has('state')||r.nextUrl.searchParams.has('error');
  if(!origin||!active()||!process.env.DATABASE_URL)return callback?failure('Metode login belum tersedia.',503):json({passkey:false,google:false,github:false,passkeys:[],identities:[]});
  const pool=db();
+ let callbackStage='schema';
+ const callbackFailure=(stage:string)=>{console.warn('Finora OAuth callback rejected:',stage);return redirectResult(origin,'failed')};
  try{
   if(!await schemaReady(pool))return callback?failure('Metode login belum tersedia.',503):json({passkey:false,google:false,github:false,passkeys:[],identities:[]});
   if(!callback){
@@ -52,19 +54,24 @@ export async function GET(r:NextRequest){
    return json({...availability(),passkeys:passkeys.rows,identities:identities.rows});
   }
   const state=r.nextUrl.searchParams.get('state'),cookie=r.cookies.get(COOKIE)?.value;
-  if(!state||!cookie||!safeEqual(state,cookie))return redirectResult(origin,'failed');
+  if(!state||!cookie||!safeEqual(state,cookie))return callbackFailure('state');
+  callbackStage='consume';
   const flow=await consume(pool,r,'oauth');
-  const code=r.nextUrl.searchParams.get('code');if(!flow||!code||code.length>2048||r.nextUrl.searchParams.has('error')||!isProvider(flow.payload.provider))return redirectResult(origin,'failed');
+  const code=r.nextUrl.searchParams.get('code');if(!flow||!code||code.length>2048||r.nextUrl.searchParams.has('error')||!isProvider(flow.payload.provider))return callbackFailure('flow');
   const {provider,verifier}=flow.payload;
+  callbackStage='session';
   const requestedUser=flow.user_id?await flowUser(pool,r,flow):null;
-  if(flow.user_id&&!requestedUser)return redirectResult(origin,'failed');
+  if(flow.user_id&&!requestedUser)return callbackFailure('session');
+  callbackStage='exchange';
   const identity=await exchangeIdentity(provider,origin,code,verifier);
   if(requestedUser){
+   callbackStage='link';
    // Link only under the still-valid authenticated password-verified session.
    const {rows}=await pool.query("INSERT INTO finora_oauth_identities(provider,subject,user_id,label) SELECT $1,$2,$3,$4 WHERE EXISTS (SELECT 1 FROM finora_sessions WHERE token_hash=$5 AND user_id=$3 AND expires_at>now()) ON CONFLICT DO NOTHING RETURNING user_id",[provider,identity.subject,requestedUser.id,identity.label,flow.session_hash]);
    return redirectResult(origin,rows.length?'linked':'conflict');
   }
-  if(await currentUser(r,pool))return redirectResult(origin,'failed');
+  callbackStage='login';
+  if(await currentUser(r,pool))return callbackFailure('already-signed-in');
   const client=await pool.connect();
   try{
    await client.query('BEGIN');
@@ -73,7 +80,7 @@ export async function GET(r:NextRequest){
    const session=await newSession(rows[0].user_id,client);await client.query('COMMIT');
    const res=redirectResult(origin,'signedin');sessionCookie(res,session);return res;
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
- }catch{return callback?redirectResult(origin,'failed'):json({passkey:false,google:false,github:false,passkeys:[],identities:[]})}finally{await pool.end()}
+ }catch{return callback?callbackFailure(callbackStage):json({passkey:false,google:false,github:false,passkeys:[],identities:[]})}finally{await pool.end()}
 }
 export async function POST(r:NextRequest){
  const origin=originFor(r);if(!origin||!sameOrigin(r))return failure('Asal permintaan tidak valid.',403);
