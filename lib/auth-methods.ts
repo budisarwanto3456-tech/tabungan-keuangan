@@ -47,9 +47,11 @@ function transportError(e:unknown){
 }
 export async function exchangeIdentity(provider:Provider,origin:string,code:string,verifier:string){
  const c=providerConfig(provider);if(!c)throw Error('provider unavailable');
- const resp=await fetch(c.exchange,{method:'POST',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/x-www-form-urlencoded','User-Agent':'Finora','Cache-Control':'no-store'},body:new URLSearchParams({client_id:c.id,client_secret:c.secret,code,code_verifier:verifier,redirect_uri:origin+'/api/auth-methods',grant_type:'authorization_code'}).toString(),cache:'no-store',signal:AbortSignal.timeout(10000)}).catch(e=>exchangeFailure(provider,'token-transport',undefined,transportError(e)));
+ const resp=await fetch(c.exchange,{method:'POST',redirect:'manual',headers:{Accept:'application/json','Content-Type':'application/x-www-form-urlencoded','User-Agent':'Finora','Cache-Control':'no-store'},body:new URLSearchParams({client_id:c.id,client_secret:c.secret,code,code_verifier:verifier,redirect_uri:origin+'/api/auth-methods',grant_type:'authorization_code'}).toString(),cache:'no-store',signal:AbortSignal.timeout(10000)}).catch(e=>exchangeFailure(provider,'token-transport',undefined,transportError(e)));
+ if(resp.status>=300&&resp.status<400)exchangeFailure(provider,'token-redirect',resp.status);
  const body=await resp.json().catch(()=>exchangeFailure(provider,'token-json',resp.status)) as any;if(!resp.ok||typeof body?.access_token!=='string'||!body?.access_token||body?.error)exchangeFailure(provider,'token-rejected',resp.status,providerError(body?.error));
- const profile=await fetch(c.profile,{headers:{Authorization:'Bearer '+body.access_token,Accept:'application/json','User-Agent':'Finora'},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000)}).catch(e=>exchangeFailure(provider,'profile-transport',undefined,transportError(e)));
+ const profile=await fetch(c.profile,{headers:{Authorization:'Bearer '+body.access_token,Accept:'application/json','User-Agent':'Finora'},redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(10000)}).catch(e=>exchangeFailure(provider,'profile-transport',undefined,transportError(e)));
+ if(profile.status>=300&&profile.status<400)exchangeFailure(provider,'profile-redirect',profile.status);
  if(!profile.ok)exchangeFailure(provider,'profile-rejected',profile.status);
  const identity=providerIdentity(provider,await profile.json().catch(()=>exchangeFailure(provider,'profile-json',profile.status)));if(!identity)exchangeFailure(provider,'identity-not-verified');
  return identity;
