@@ -30,7 +30,7 @@ test('OAuth token exchange and profile lookup, mock only',async()=>{
  const original=globalThis.fetch;process.env.GITHUB_CLIENT_ID='test-client';process.env.GITHUB_CLIENT_SECRET='test-only';
  let calls=0;globalThis.fetch=async(url,options)=>{
   calls++;
-  if(calls===1){assert.equal(url,'https://github.com/login/oauth/access_token');assert.equal(options.body.get('code_verifier'),'test-verifier');assert.equal(options.redirect,'error');return Response.json({access_token:'test-token'})}
+  if(calls===1){assert.equal(url,'https://github.com/login/oauth/access_token');assert.equal(new URLSearchParams(options.body).get('code_verifier'),'test-verifier');assert.equal(options.redirect,'error');assert.equal(new URLSearchParams(options.body).get('grant_type'),'authorization_code');assert.equal(new URLSearchParams(options.body).get('redirect_uri'),origin+'/api/auth-methods');return Response.json({access_token:'test-token'})}
   assert.equal(url,'https://api.github.com/user');assert.equal(options.headers.Authorization,'Bearer test-token');return Response.json({id:42,login:'dummy'});
  };
  try{assert.deepEqual(await exchangeIdentity('github',origin,'test-code','test-verifier'),{subject:'42',label:'dummy'});assert.equal(calls,2);
