@@ -31,10 +31,23 @@ function exchangeFailure(provider:Provider,stage:string,status?:number,category?
 function providerError(value:unknown){
  return typeof value==='string'&&['invalid_client','invalid_grant','invalid_request','invalid_scope','unauthorized_client','incorrect_client_credentials','bad_verification_code','redirect_uri_mismatch','invalid_code_verifier','unsupported_grant_type','access_denied'].includes(value)?value:'other';
 }
-function transportError(e:unknown){return e instanceof Error&&['AbortError','TimeoutError','TypeError','NetworkError'].includes(e.name)?e.name:'other'}
+function transportError(e:unknown){
+ if(!(e instanceof Error))return 'other';
+ if(e.name==='AbortError'||e.name==='TimeoutError')return e.name;
+ // Match only fixed categories: do not log raw error strings or causes.
+ const m=e.message.toLowerCase();
+ if(m.includes('cache'))return 'cache-option';
+ if(m.includes('redirect'))return 'redirect';
+ if(m.includes('body')||m.includes('stream')||m.includes('duplex'))return 'request-body';
+ if(m.includes('network')||m.includes('connection')||m.includes('fetch failed')||m.includes('failed to fetch'))return 'network';
+ if(m.includes('invalid url')||m.includes('parse url'))return 'request-url';
+ if(m.includes('header'))return 'header';
+ if(m.includes('unsupported')||m.includes('not implemented'))return 'unsupported';
+ return ['TypeError','NetworkError'].includes(e.name)?e.name:'other';
+}
 export async function exchangeIdentity(provider:Provider,origin:string,code:string,verifier:string){
  const c=providerConfig(provider);if(!c)throw Error('provider unavailable');
- const resp=await fetch(c.exchange,{method:'POST',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:c.id,client_secret:c.secret,code,code_verifier:verifier,redirect_uri:origin+'/api/auth-methods',grant_type:'authorization_code'}),cache:'no-store',signal:AbortSignal.timeout(10000)}).catch(e=>exchangeFailure(provider,'token-transport',undefined,transportError(e)));
+ const resp=await fetch(c.exchange,{method:'POST',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/x-www-form-urlencoded','User-Agent':'Finora','Cache-Control':'no-store'},body:new URLSearchParams({client_id:c.id,client_secret:c.secret,code,code_verifier:verifier,redirect_uri:origin+'/api/auth-methods',grant_type:'authorization_code'}).toString(),cache:'no-store',signal:AbortSignal.timeout(10000)}).catch(e=>exchangeFailure(provider,'token-transport',undefined,transportError(e)));
  const body=await resp.json().catch(()=>exchangeFailure(provider,'token-json',resp.status)) as any;if(!resp.ok||typeof body?.access_token!=='string'||!body?.access_token||body?.error)exchangeFailure(provider,'token-rejected',resp.status,providerError(body?.error));
  const profile=await fetch(c.profile,{headers:{Authorization:'Bearer '+body.access_token,Accept:'application/json','User-Agent':'Finora'},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000)}).catch(e=>exchangeFailure(provider,'profile-transport',undefined,transportError(e)));
  if(!profile.ok)exchangeFailure(provider,'profile-rejected',profile.status);
