@@ -8,8 +8,8 @@ export const authOrigin=(requestOrigin:string,configured:string|undefined,produc
  try{const u=new URL(origin);if(u.origin!==origin||requestOrigin!==origin||(!production&&u.protocol!=='https:'&&!(u.protocol==='http:'&&u.hostname==='localhost'))||(production&&u.protocol!=='https:'))return null;return origin}catch{return null}
 };
 export function providerConfig(provider:Provider){
- const id=provider==='google'?process.env.GOOGLE_CLIENT_ID:process.env.GITHUB_CLIENT_ID;
- const secret=provider==='google'?process.env.GOOGLE_CLIENT_SECRET:process.env.GITHUB_CLIENT_SECRET;
+ const id=(provider==='google'?process.env.GOOGLE_CLIENT_ID:process.env.GITHUB_CLIENT_ID)?.trim();
+ const secret=(provider==='google'?process.env.GOOGLE_CLIENT_SECRET:process.env.GITHUB_CLIENT_SECRET)?.trim();
  if(!id||!secret)return null;
  return provider==='google'?{id,secret,authorize:'https://accounts.google.com/o/oauth2/v2/auth',exchange:'https://oauth2.googleapis.com/token',profile:'https://openidconnect.googleapis.com/v1/userinfo',scope:'openid email'}:{id,secret,authorize:'https://github.com/login/oauth/authorize',exchange:'https://github.com/login/oauth/access_token',profile:'https://api.github.com/user',scope:''};
 }
@@ -23,12 +23,21 @@ export function providerIdentity(provider:Provider,value:any){
  if(provider==='github'&&Number.isSafeInteger(value?.id)&&value.id>0&&typeof value.login==='string'&&value.login.length>0&&value.login.length<=100)return {subject:String(value.id),label:value.login};
  return null;
 }
+// Provider errors are deliberately reduced to fixed categories; never log codes/tokens/PII.
+function exchangeFailure(provider:Provider,stage:string,status?:number,category?:string):never{
+ console.warn('Finora OAuth provider',provider,stage,status??0,category??'unknown');
+ throw Error('OAuth provider verification failed');
+}
+function providerError(value:unknown){
+ return typeof value==='string'&&['invalid_client','invalid_grant','invalid_request','invalid_scope','unauthorized_client','incorrect_client_credentials','bad_verification_code','redirect_uri_mismatch','invalid_code_verifier','unsupported_grant_type','access_denied'].includes(value)?value:'other';
+}
+function transportError(e:unknown){return e instanceof Error&&['AbortError','TimeoutError','TypeError','NetworkError'].includes(e.name)?e.name:'other'}
 export async function exchangeIdentity(provider:Provider,origin:string,code:string,verifier:string){
  const c=providerConfig(provider);if(!c)throw Error('provider unavailable');
- const resp=await fetch(c.exchange,{method:'POST',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:c.id,client_secret:c.secret,code,code_verifier:verifier,redirect_uri:origin+'/api/auth-methods',grant_type:'authorization_code'}),cache:'no-store',signal:AbortSignal.timeout(10000)});
- const body=await resp.json() as any;if(!resp.ok||typeof body.access_token!=='string'||!body.access_token||body.error)throw Error('exchange rejected');
- const profile=await fetch(c.profile,{headers:{Authorization:'Bearer '+body.access_token,Accept:'application/json','User-Agent':'Finora'},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000)});
- if(!profile.ok)throw Error('identity rejected');
- const identity=providerIdentity(provider,await profile.json());if(!identity)throw Error('identity not verified');
+ const resp=await fetch(c.exchange,{method:'POST',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:c.id,client_secret:c.secret,code,code_verifier:verifier,redirect_uri:origin+'/api/auth-methods',grant_type:'authorization_code'}),cache:'no-store',signal:AbortSignal.timeout(10000)}).catch(e=>exchangeFailure(provider,'token-transport',undefined,transportError(e)));
+ const body=await resp.json().catch(()=>exchangeFailure(provider,'token-json',resp.status)) as any;if(!resp.ok||typeof body?.access_token!=='string'||!body?.access_token||body?.error)exchangeFailure(provider,'token-rejected',resp.status,providerError(body?.error));
+ const profile=await fetch(c.profile,{headers:{Authorization:'Bearer '+body.access_token,Accept:'application/json','User-Agent':'Finora'},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000)}).catch(e=>exchangeFailure(provider,'profile-transport',undefined,transportError(e)));
+ if(!profile.ok)exchangeFailure(provider,'profile-rejected',profile.status);
+ const identity=providerIdentity(provider,await profile.json().catch(()=>exchangeFailure(provider,'profile-json',profile.status)));if(!identity)exchangeFailure(provider,'identity-not-verified');
  return identity;
 }
