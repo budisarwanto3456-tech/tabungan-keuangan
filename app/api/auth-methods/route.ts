@@ -8,7 +8,7 @@ export const runtime='nodejs';
 export const dynamic='force-dynamic';
 type Pool=ReturnType<typeof db>;
 const COOKIE='finora_auth_flow';
-const oauthOriginFor=(r:NextRequest)=>authOrigin(r.nextUrl.origin,process.env.FINORA_AUTH_ORIGIN||process.env.FINORA_APP_ORIGIN,process.env.NODE_ENV==='production');
+const oauthOriginFor=(r:NextRequest,provider:'google'|'github')=>authOrigin(r.nextUrl.origin,(provider==='google'?process.env.FINORA_GOOGLE_AUTH_ORIGIN:process.env.FINORA_GITHUB_AUTH_ORIGIN)||process.env.FINORA_AUTH_ORIGIN||process.env.FINORA_APP_ORIGIN,process.env.NODE_ENV==='production');
 const originFor=(r:NextRequest)=>{
  const production=process.env.NODE_ENV==='production',requestOrigin=r.nextUrl.origin;
  const origins=[process.env.FINORA_APP_ORIGIN,process.env.FINORA_ADDITIONAL_APP_ORIGIN,process.env.FINORA_AUTH_ORIGIN].filter((v):v is string=>!!v);
@@ -18,7 +18,7 @@ const originFor=(r:NextRequest)=>{
 const active=()=>process.env.FINORA_AUTH_METHODS_ENABLED==='true';
 const sessionHash=(r:NextRequest)=>r.cookies.get('finora_session')?.value?digest(r.cookies.get('finora_session')!.value):null;
 const flowCookie=(response:NextResponse,value:string,clear=false)=>response.cookies.set(COOKIE,value,{httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'lax',path:'/api/auth-methods',maxAge:clear?0:300});
-const availability=(r:NextRequest)=>({passkey:active(),google:active()&&!!oauthOriginFor(r)&&!!providerConfig('google'),github:active()&&!!oauthOriginFor(r)&&!!providerConfig('github')});
+const availability=(r:NextRequest)=>({passkey:active(),google:active()&&!!oauthOriginFor(r,'google')&&!!providerConfig('google'),github:active()&&!!oauthOriginFor(r,'github')&&!!providerConfig('github')});
 async function schemaReady(pool:Pool){
  const {rows}=await pool.query("SELECT to_regclass('finora_auth_flows') IS NOT NULL AND to_regclass('finora_passkeys') IS NOT NULL AND to_regclass('finora_oauth_identities') IS NOT NULL AS ready");return rows[0]?.ready===true;
 }
@@ -48,7 +48,7 @@ function redirectResult(origin:string,result:string){const res=NextResponse.redi
 export async function GET(r:NextRequest){
  const origin=originFor(r);
  const callback=r.nextUrl.searchParams.has('code')||r.nextUrl.searchParams.has('state')||r.nextUrl.searchParams.has('error');
- if(!origin||(callback&&!oauthOriginFor(r))||!active()||!process.env.DATABASE_URL)return callback?failure('Metode login belum tersedia.',503):json({passkey:false,google:false,github:false,passkeys:[],identities:[]});
+ if(!origin||(callback&&!oauthOriginFor(r,'google')&&!oauthOriginFor(r,'github'))||!active()||!process.env.DATABASE_URL)return callback?failure('Metode login belum tersedia.',503):json({passkey:false,google:false,github:false,passkeys:[],identities:[]});
  const pool=db();
  let callbackStage='schema';
  const callbackFailure=(stage:string)=>{console.warn('Finora OAuth callback rejected:',stage);return redirectResult(origin,'failed')};
@@ -66,6 +66,7 @@ export async function GET(r:NextRequest){
   const flow=await consume(pool,r,'oauth');
   const code=r.nextUrl.searchParams.get('code');if(!flow||!code||code.length>2048||r.nextUrl.searchParams.has('error')||!isProvider(flow.payload.provider))return callbackFailure('flow');
   const {provider,verifier}=flow.payload;
+  if(!oauthOriginFor(r,provider))return callbackFailure('provider-origin');
   callbackStage='session';
   const requestedUser=flow.user_id?await flowUser(pool,r,flow):null;
   if(flow.user_id&&!requestedUser)return callbackFailure('session');
@@ -155,8 +156,8 @@ export async function POST(r:NextRequest){
    }catch{await client.query('ROLLBACK');return failure()}finally{client.release()}
   }
   if(b.action==='oauth-login'||b.action==='oauth-link'){
-   if(!oauthOriginFor(r))return failure('Login sosial belum tersedia di domain ini.',503);
    if(!isProvider(b.provider))return failure('Provider tidak valid.');
+   if(!oauthOriginFor(r,b.provider))return failure('Login sosial belum tersedia di domain ini.',503);
    const c=providerConfig(b.provider);if(!c)return failure('Provider belum dikonfigurasi.',503);
    const user=b.action==='oauth-link'?await recentPassword(pool,r,b.currentPassword):null;
    if(b.action==='oauth-link'&&!user)return failure('Masuk kembali dan periksa kata sandi.',403);
