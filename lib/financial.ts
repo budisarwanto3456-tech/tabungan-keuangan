@@ -57,6 +57,8 @@ export function validateWorkspace(data:any,previous?:Workspace):string|null{
    }
    if(unchanged)continue;
    if(k==='tx'){
+    if(x.time!==undefined&&(typeof x.time!=='string'||!/^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(x.time)))return 'Jam transaksi tidak valid.';
+    if([x.dateSource,x.timeSource].some(v=>v!==undefined&&!['receipt','scan'].includes(v)))return 'Sumber waktu transaksi tidak valid.';
     if(x.detail!==undefined&&x.detail!==''&&!str(x.detail,500))return 'Rincian transaksi maksimal 500 karakter.';
     if(!['income','expense','transfer'].includes(x.type)||!validDate(x.date))return 'Jenis atau tanggal transaksi tidak valid.';
     if(x.type==='expense'&&!EXPENSE_CATEGORIES.includes(x.category))return 'Kategori pengeluaran tidak valid.';
