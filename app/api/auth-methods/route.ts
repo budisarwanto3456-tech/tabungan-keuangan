@@ -1,17 +1,24 @@
 import {NextRequest,NextResponse} from 'next/server';
 import {generateRegistrationOptions,verifyRegistrationResponse,generateAuthenticationOptions,verifyAuthenticationResponse} from '@simplewebauthn/server';
 import type {AuthenticatorTransportFuture} from '@simplewebauthn/server';
-import {db,json,sameOrigin,digest,currentUser,newSession,sessionCookie,throttle,verifyPassword,safeEqual} from '../../../lib/neon';
+import {db,json,sameOrigin,digest,currentUser,newSession,sessionCookie,throttle,verifyPassword,safeEqual,newId} from '../../../lib/neon';
 import {isProvider,authOrigin,token,providerConfig,authorizationUrl,exchangeIdentity} from '../../../lib/auth-methods';
+import {SOCIAL_ONLY_PASSWORD} from '../../../lib/account';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 type Pool=ReturnType<typeof db>;
 const COOKIE='finora_auth_flow';
-const originFor=(r:NextRequest)=>authOrigin(r.nextUrl.origin,process.env.FINORA_AUTH_ORIGIN||process.env.FINORA_APP_ORIGIN,process.env.NODE_ENV==='production');
+const oauthOriginFor=(r:NextRequest)=>authOrigin(r.nextUrl.origin,process.env.FINORA_AUTH_ORIGIN||process.env.FINORA_APP_ORIGIN,process.env.NODE_ENV==='production');
+const originFor=(r:NextRequest)=>{
+ const production=process.env.NODE_ENV==='production',requestOrigin=r.nextUrl.origin;
+ const origins=[process.env.FINORA_APP_ORIGIN,process.env.FINORA_ADDITIONAL_APP_ORIGIN,process.env.FINORA_AUTH_ORIGIN].filter((v):v is string=>!!v);
+ if(!origins.length)return production?null:authOrigin(requestOrigin,undefined,false);
+ return origins.includes(requestOrigin)?authOrigin(requestOrigin,requestOrigin,production):null;
+};
 const active=()=>process.env.FINORA_AUTH_METHODS_ENABLED==='true';
 const sessionHash=(r:NextRequest)=>r.cookies.get('finora_session')?.value?digest(r.cookies.get('finora_session')!.value):null;
 const flowCookie=(response:NextResponse,value:string,clear=false)=>response.cookies.set(COOKIE,value,{httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'lax',path:'/api/auth-methods',maxAge:clear?0:300});
-const availability=()=>({passkey:active(),google:active()&&!!providerConfig('google'),github:active()&&!!providerConfig('github')});
+const availability=(r:NextRequest)=>({passkey:active(),google:active()&&!!oauthOriginFor(r)&&!!providerConfig('google'),github:active()&&!!oauthOriginFor(r)&&!!providerConfig('github')});
 async function schemaReady(pool:Pool){
  const {rows}=await pool.query("SELECT to_regclass('finora_auth_flows') IS NOT NULL AND to_regclass('finora_passkeys') IS NOT NULL AND to_regclass('finora_oauth_identities') IS NOT NULL AS ready");return rows[0]?.ready===true;
 }
@@ -41,17 +48,17 @@ function redirectResult(origin:string,result:string){const res=NextResponse.redi
 export async function GET(r:NextRequest){
  const origin=originFor(r);
  const callback=r.nextUrl.searchParams.has('code')||r.nextUrl.searchParams.has('state')||r.nextUrl.searchParams.has('error');
- if(!origin||!active()||!process.env.DATABASE_URL)return callback?failure('Metode login belum tersedia.',503):json({passkey:false,google:false,github:false,passkeys:[],identities:[]});
+ if(!origin||(callback&&!oauthOriginFor(r))||!active()||!process.env.DATABASE_URL)return callback?failure('Metode login belum tersedia.',503):json({passkey:false,google:false,github:false,passkeys:[],identities:[]});
  const pool=db();
  let callbackStage='schema';
  const callbackFailure=(stage:string)=>{console.warn('Finora OAuth callback rejected:',stage);return redirectResult(origin,'failed')};
  try{
   if(!await schemaReady(pool))return callback?failure('Metode login belum tersedia.',503):json({passkey:false,google:false,github:false,passkeys:[],identities:[]});
   if(!callback){
-   const user=await currentUser(r,pool);if(!user)return json({...availability(),passkeys:[],identities:[]});
+   const user=await currentUser(r,pool);if(!user)return json({...availability(r),passkeys:[],identities:[]});
    const passkeys=await pool.query('SELECT credential_id AS id,created_at AS "createdAt",last_used_at AS "lastUsedAt" FROM finora_passkeys WHERE user_id=$1 ORDER BY created_at DESC',[user.id]);
    const identities=await pool.query('SELECT provider,label,created_at AS "createdAt" FROM finora_oauth_identities WHERE user_id=$1',[user.id]);
-   return json({...availability(),passkeys:passkeys.rows,identities:identities.rows});
+   return json({...availability(r),passkeys:passkeys.rows,identities:identities.rows});
   }
   const state=r.nextUrl.searchParams.get('state'),cookie=r.cookies.get(COOKIE)?.value;
   if(!state||!cookie||!safeEqual(state,cookie))return callbackFailure('state');
@@ -76,8 +83,18 @@ export async function GET(r:NextRequest){
   try{
    await client.query('BEGIN');
    const {rows}=await client.query('SELECT user_id FROM finora_oauth_identities WHERE provider=$1 AND subject=$2 FOR UPDATE',[provider,identity.subject]);
-   if(!rows.length){await client.query('ROLLBACK');return redirectResult(origin,'unlinked')}
-   const session=await newSession(rows[0].user_id,client);await client.query('COMMIT');
+   let userId:string;
+   if(rows.length){userId=rows[0].user_id}else{
+    if(process.env.FINORA_REGISTRATION_DISABLED==='true'){await client.query('ROLLBACK');return redirectResult(origin,'registration-closed')}
+    if(!identity.email){await client.query('ROLLBACK');return redirectResult(origin,'email-required')}
+    // Never link by email alone. Existing email/password accounts must explicitly link a provider.
+    userId=newId();
+    const inserted=await client.query('INSERT INTO finora_users(id,email,password_hash) VALUES($1,$2,$3) ON CONFLICT(email) DO NOTHING RETURNING id',[userId,identity.email,SOCIAL_ONLY_PASSWORD]);
+    if(!inserted.rows.length){await client.query('ROLLBACK');return redirectResult(origin,'existing-email')}
+    await client.query('INSERT INTO finora_workspaces(user_id) VALUES($1)',[userId]);
+    await client.query('INSERT INTO finora_oauth_identities(provider,subject,user_id,label) VALUES($1,$2,$3,$4)',[provider,identity.subject,userId,identity.label]);
+   }
+   const session=await newSession(userId,client);await client.query('COMMIT');
    const res=redirectResult(origin,'signedin');sessionCookie(res,session);return res;
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
  }catch{return callback?callbackFailure(callbackStage):json({passkey:false,google:false,github:false,passkeys:[],identities:[]})}finally{await pool.end()}
@@ -138,6 +155,7 @@ export async function POST(r:NextRequest){
    }catch{await client.query('ROLLBACK');return failure()}finally{client.release()}
   }
   if(b.action==='oauth-login'||b.action==='oauth-link'){
+   if(!oauthOriginFor(r))return failure('Login sosial belum tersedia di domain ini.',503);
    if(!isProvider(b.provider))return failure('Provider tidak valid.');
    const c=providerConfig(b.provider);if(!c)return failure('Provider belum dikonfigurasi.',503);
    const user=b.action==='oauth-link'?await recentPassword(pool,r,b.currentPassword):null;

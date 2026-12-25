@@ -1,5 +1,6 @@
 import {NextRequest} from 'next/server';
-import {db,json,sameOrigin,digest,hashPassword,verifyPassword,safeEqual,currentUser,newSession,sessionCookie,throttle,newId} from '../../../lib/neon';
+import {db,json,sameOrigin,digest,hashPassword,verifyPassword,currentUser,newSession,sessionCookie,throttle,newId} from '../../../lib/neon';
+import {SOCIAL_ONLY_PASSWORD} from '../../../lib/account';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 export async function GET(req:NextRequest){
@@ -18,8 +19,8 @@ export async function POST(req:NextRequest){
  if(!await throttle('account:'+email,pool))return json({error:'Terlalu banyak percobaan. Coba lagi dalam 15 menit.'},429);
  let user:{id:string,email:string,displayName:string|null};
  if(action==='register'){
- const invite=process.env.FINORA_INVITE_CODE;
- if(!invite||typeof body.invite!=='string'||!safeEqual(body.invite,invite))return json({error:'Pendaftaran memerlukan kode undangan yang benar.'},403);
+ if(process.env.FINORA_REGISTRATION_DISABLED==='true')return json({error:'Pendaftaran baru sedang ditutup.'},403);
+ if(!await throttle('register-ip:'+(req.headers.get('cf-connecting-ip')||'unknown'),pool))return json({error:'Terlalu banyak pendaftaran. Coba lagi dalam 15 menit.'},429);
  const id=newId(),hash=await hashPassword(password);const c=await pool.connect();
  try{await c.query('BEGIN');await c.query('INSERT INTO finora_users(id,email,password_hash) VALUES($1,$2,$3)',[id,email,hash]);await c.query('INSERT INTO finora_workspaces(user_id) VALUES($1)',[id]);await c.query('COMMIT')}catch(e){await c.query('ROLLBACK');if((e as any).code==='23505')return json({error:'Akun tidak dapat dibuat. Silakan login.'},409);throw e}finally{c.release()}
  user={id,email,displayName:null};
@@ -27,8 +28,9 @@ export async function POST(req:NextRequest){
  const c=await pool.connect();try{
  await c.query('BEGIN');
  const {rows}=await c.query('SELECT id,email,password_hash,display_name AS "displayName" FROM finora_users WHERE email=$1 FOR UPDATE',[email]);const row=rows[0];
- const ok=await verifyPassword(password,row?.password_hash||'00000000000000000000000000000000:'+ '0'.repeat(128));
- if(!row||!ok){await c.query('ROLLBACK');return json({error:'Email atau kata sandi salah.'},401)}
+ const localPassword=!!row&&row.password_hash!==SOCIAL_ONLY_PASSWORD;
+ const ok=await verifyPassword(password,localPassword?row.password_hash:'00000000000000000000000000000000:'+ '0'.repeat(128));
+ if(!localPassword||!ok){await c.query('ROLLBACK');return json({error:'Email atau kata sandi salah.'},401)}
  user={id:row.id,email:row.email,displayName:row.displayName};const token=await newSession(user.id,c);await c.query('COMMIT');const res=json({user});sessionCookie(res,token);return res;
  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
  }

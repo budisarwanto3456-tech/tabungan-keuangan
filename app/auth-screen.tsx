@@ -11,7 +11,7 @@ const slides=[
  {image:'goal',title:'Rencanakan masa depanmu',description:'Kelola anggaran, utang piutang, aset, wishlist, kalender pembayaran, dan simulasi dana aman.'},
  {image:'insight',title:'Kenali arah keuanganmu',description:'Lihat arus kas, laporan, analisis cerdas, serta pengingat keuangan. Kelola catatan dengan akun pribadimu.'}
 ];
-type Props={onboard:boolean;finish:()=>void;email:string;setEmail:(v:string)=>void;password:string;setPassword:(v:string)=>void;invite:string;setInvite:(v:string)=>void;register:boolean;setRegister:(v:boolean)=>void;busy:boolean;configured:boolean;message:string;submit:()=>void;replay:()=>void;retry?:()=>void};
+type Props={onboard:boolean;finish:()=>void;email:string;setEmail:(v:string)=>void;password:string;setPassword:(v:string)=>void;register:boolean;setRegister:(v:boolean)=>void;busy:boolean;configured:boolean;message:string;submit:()=>void;replay:()=>void;retry?:()=>void};
 export default function AuthScreen(p:Props){
  const [index,setIndex]=useState(0),[visible,setVisible]=useState(false);const start=useRef(0);
  useEffect(()=>{if(p.onboard)return;setIndex(0);if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;const timer=setInterval(()=>{if(document.hidden||document.activeElement?.matches('input,textarea,select'))return;setIndex(i=>(i+1)%slides.length)},4300);return()=>clearInterval(timer)},[p.onboard]);
@@ -28,13 +28,12 @@ export default function AuthScreen(p:Props){
  <form onSubmit={e=>{e.preventDefault();p.submit()}}>
  <label>Email<input type="email" autoComplete="email" value={p.email} onChange={e=>p.setEmail(e.target.value)} placeholder="nama@email.com" required/></label>
  <label>Kata sandi<div className="password-field"><input type={visible?'text':'password'} autoComplete={p.register?'new-password':'current-password'} value={p.password} onChange={e=>p.setPassword(e.target.value)} minLength={12} maxLength={128} placeholder="Minimal 12 karakter" required/><button type="button" aria-label={visible?'Sembunyikan kata sandi':'Tampilkan kata sandi'} onClick={()=>setVisible(v=>!v)}>{visible?<EyeOff size={20}/>:<Eye size={20}/>}</button></div></label>
- {p.register&&<label>Kode undangan<input type="password" value={p.invite} onChange={e=>p.setInvite(e.target.value)} required/></label>}
  {p.message&&<p className="auth-message" role="status">{p.message}</p>}
  {!p.configured&&<p className="auth-message">Layanan akun belum dapat diakses. Periksa koneksi dan muat ulang.</p>}
  {p.retry&&<button className="auth-link" type="button" disabled={p.busy} onClick={p.retry}>Coba muat akun kembali</button>}
  <button className="auth-primary" type="submit" disabled={p.busy||!p.configured}>{p.busy?<><MoneyLoader small label="Menyiapkan akun"/> Mohon tunggu…</>:<>{p.register?'Daftar':'Masuk'}<ArrowRight size={19}/></>}</button>
  </form>
- {!p.register&&<LoginMethods disabled={p.busy||!p.configured}/>}
+ <LoginMethods disabled={p.busy||!p.configured} register={p.register}/>
  <button className="auth-link" onClick={()=>{p.setRegister(!p.register);setVisible(false)}}>{p.register?'Sudah punya akun? Masuk':'Belum punya akun? Daftar'}</button>
  <button className="auth-link auth-replay" onClick={()=>{setIndex(0);p.replay()}}>Kenali Finora</button>
  <a className="auth-link" href="/landing" style={{display:"block",textAlign:"center",textDecoration:"none"}}>Tentang Finora</a>

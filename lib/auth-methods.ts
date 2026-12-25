@@ -11,15 +11,24 @@ export function providerConfig(provider:Provider){
  const id=(provider==='google'?process.env.GOOGLE_CLIENT_ID:process.env.GITHUB_CLIENT_ID)?.trim();
  const secret=(provider==='google'?process.env.GOOGLE_CLIENT_SECRET:process.env.GITHUB_CLIENT_SECRET)?.trim();
  if(!id||!secret)return null;
- return provider==='google'?{id,secret,authorize:'https://accounts.google.com/o/oauth2/v2/auth',exchange:'https://oauth2.googleapis.com/token',profile:'https://openidconnect.googleapis.com/v1/userinfo',scope:'openid email'}:{id,secret,authorize:'https://github.com/login/oauth/authorize',exchange:'https://github.com/login/oauth/access_token',profile:'https://api.github.com/user',scope:''};
+ return provider==='google'?{id,secret,authorize:'https://accounts.google.com/o/oauth2/v2/auth',exchange:'https://oauth2.googleapis.com/token',profile:'https://openidconnect.googleapis.com/v1/userinfo',scope:'openid email'}:{id,secret,authorize:'https://github.com/login/oauth/authorize',exchange:'https://github.com/login/oauth/access_token',profile:'https://api.github.com/user',scope:'user:email'};
 }
 export function authorizationUrl(provider:Provider,config:NonNullable<ReturnType<typeof providerConfig>>,origin:string,state:string,verifier:string){
  const url=new URL(config.authorize);
  url.search=new URLSearchParams({client_id:config.id,redirect_uri:origin+'/api/auth-methods',response_type:'code',state,code_challenge:pkce(verifier),code_challenge_method:'S256',...(config.scope?{scope:config.scope}:{}),...(provider==='google'?{prompt:'select_account'}:{})}).toString();
  return url.toString();
 }
-export function providerIdentity(provider:Provider,value:any){
- if(provider==='google'&&typeof value?.sub==='string'&&value.sub.length>0&&value.sub.length<=255&&value.email_verified===true&&typeof value.email==='string'&&value.email.length<=254)return {subject:value.sub,label:value.email};
+export function verifiedEmail(value:unknown):string|null{
+ if(typeof value!=='string')return null;
+ const email=value.trim().toLowerCase();return email.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)?email:null;
+}
+export function githubVerifiedEmail(value:unknown):string|null{
+ if(!Array.isArray(value))return null;
+ const primary=value.find(x=>x?.verified===true&&x?.primary===true);return verifiedEmail(primary?.email);
+}
+export type ProviderIdentity={subject:string;label:string;email?:string};
+export function providerIdentity(provider:Provider,value:any):ProviderIdentity|null{
+ if(provider==='google'&&typeof value?.sub==='string'&&value.sub.length>0&&value.sub.length<=255&&value.email_verified===true&&verifiedEmail(value.email))return {subject:value.sub,label:verifiedEmail(value.email)!,email:verifiedEmail(value.email)!};
  if(provider==='github'&&Number.isSafeInteger(value?.id)&&value.id>0&&typeof value.login==='string'&&value.login.length>0&&value.login.length<=100)return {subject:String(value.id),label:value.login};
  return null;
 }
@@ -54,5 +63,10 @@ export async function exchangeIdentity(provider:Provider,origin:string,code:stri
  if(profile.status>=300&&profile.status<400)exchangeFailure(provider,'profile-redirect',profile.status);
  if(!profile.ok)exchangeFailure(provider,'profile-rejected',profile.status);
  const identity=providerIdentity(provider,await profile.json().catch(()=>exchangeFailure(provider,'profile-json',profile.status)));if(!identity)exchangeFailure(provider,'identity-not-verified');
+ if(provider==='github'){
+  // Read only the verified primary email; no repository scopes are requested.
+  // Existing linked identities can still sign in if the email endpoint is unavailable.
+  try{const emails=await fetch('https://api.github.com/user/emails',{headers:{Authorization:'Bearer '+body.access_token,Accept:'application/json','User-Agent':'Finora'},redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(10000)});if(emails.ok){const email=githubVerifiedEmail(await emails.json());if(email)identity.email=email}}catch{/* New accounts require verified email; linked identities do not. */}
+ }
  return identity;
 }

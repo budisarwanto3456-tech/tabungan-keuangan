@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createHash,generateKeyPairSync,randomBytes,sign} from 'node:crypto';
 import {encodeCBOR} from '@levischuck/tiny-cbor';
 import {generateRegistrationOptions,verifyRegistrationResponse,generateAuthenticationOptions,verifyAuthenticationResponse} from '@simplewebauthn/server';
-import {authOrigin,token,pkce,authorizationUrl,providerIdentity,exchangeIdentity} from '../lib/auth-methods.ts';
+import {authOrigin,token,pkce,authorizationUrl,providerIdentity,exchangeIdentity,githubVerifiedEmail} from '../lib/auth-methods.ts';
 
 const origin='https://finora.example',rpID='finora.example';
 test('HTTPS and exact configured origin',()=>{
@@ -21,7 +21,7 @@ test('PKCE and unguessable state',()=>{
  assert.equal(url.searchParams.has('client_secret'),false);assert.equal(url.searchParams.has('scope'),false);
 });
 test('immutable identity, verified Google email, reject malformed profiles',()=>{
- assert.deepEqual(providerIdentity('google',{sub:'123',email:'dummy@example.com',email_verified:true}),{subject:'123',label:'dummy@example.com'});
+ assert.deepEqual(providerIdentity('google',{sub:'123',email:'dummy@example.com',email_verified:true}),{subject:'123',label:'dummy@example.com',email:'dummy@example.com'});
  assert.equal(providerIdentity('google',{sub:'123',email:'dummy@example.com',email_verified:false}),null);
  assert.deepEqual(providerIdentity('github',{id:42,login:'dummy'}),{subject:'42',label:'dummy'});
  assert.equal(providerIdentity('github',{id:'42',login:'dummy'}),null);
@@ -31,9 +31,11 @@ test('OAuth token exchange and profile lookup, mock only',async()=>{
  let calls=0;globalThis.fetch=async(url,options)=>{
   calls++;
   if(calls===1){assert.equal(url,'https://github.com/login/oauth/access_token');assert.equal(new URLSearchParams(options.body).get('code_verifier'),'test-verifier');assert.equal(options.redirect,'manual');assert.equal(new URLSearchParams(options.body).get('grant_type'),'authorization_code');assert.equal(new URLSearchParams(options.body).get('redirect_uri'),origin+'/api/auth-methods');return Response.json({access_token:'test-token'})}
-  assert.equal(url,'https://api.github.com/user');assert.equal(options.headers.Authorization,'Bearer test-token');return Response.json({id:42,login:'dummy'});
+  assert.equal(options.headers.Authorization,'Bearer test-token');
+  if(calls===2){assert.equal(url,'https://api.github.com/user');return Response.json({id:42,login:'dummy'})}
+  assert.equal(url,'https://api.github.com/user/emails');return Response.json([{email:'Verified@example.com',primary:true,verified:true},{email:'unverified@example.com',primary:false,verified:false}]);
  };
- try{assert.deepEqual(await exchangeIdentity('github',origin,'test-code','test-verifier'),{subject:'42',label:'dummy'});assert.equal(calls,2);
+ try{assert.deepEqual(await exchangeIdentity('github',origin,'test-code','test-verifier'),{subject:'42',label:'dummy',email:'verified@example.com'});assert.equal(calls,3);
  globalThis.fetch=async()=>Response.json({error:'invalid_grant'},{status:400});await assert.rejects(exchangeIdentity('github',origin,'test-code','test-verifier'));
  let redirects=0;globalThis.fetch=async()=>{redirects++;return new Response(null,{status:302,headers:{Location:'https://evil.example/'}})};await assert.rejects(exchangeIdentity('github',origin,'test-code','test-verifier'));assert.equal(redirects,1);
  }finally{globalThis.fetch=original;delete process.env.GITHUB_CLIENT_ID;delete process.env.GITHUB_CLIENT_SECRET}
@@ -61,4 +63,18 @@ test('synthetic WebAuthn register and signed login; reject wrong challenge, orig
  await assert.rejects(verify(assertion(login.challenge,'https://evil.example')));
  await assert.rejects(verify(assertion(login.challenge,origin,1)));
  const tampered=assertion();tampered.response.signature=b64(randomBytes(64));try{assert.equal((await verify(tampered)).verified,false)}catch(e){if(e instanceof assert.AssertionError)throw e}
+});
+
+test('GitHub signup only accepts a verified primary email',()=>{
+ assert.equal(githubVerifiedEmail([{email:'fake@example.com',primary:true,verified:false}]),null);
+ assert.equal(githubVerifiedEmail([{email:'other@example.com',primary:false,verified:true}]),null);
+ assert.equal(githubVerifiedEmail([{email:'Real@EXAMPLE.com',primary:true,verified:true}]),'real@example.com');
+ assert.equal(githubVerifiedEmail([{email:'not-an-email',primary:true,verified:true}]),null);
+});
+
+import {initialPasswordError} from '../lib/account.ts';
+test('social account initial password validation',()=>{
+ assert.ok(initialPasswordError('short','short'));
+ assert.ok(initialPasswordError('long-password','different'));
+ assert.equal(initialPasswordError('long-password','long-password'),null);
 });
