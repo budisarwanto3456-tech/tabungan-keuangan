@@ -124,3 +124,29 @@ export function receiptExpense(draft:ResolvedReceipt,account:string,id:string,ex
  if(existing.some(t=>t.type===draft.type&&t.amount===draft.amount&&t.date===draft.date&&t.account===account&&(draft.type!=='transfer'||t.to===to)))return {error:'Transaksi dengan nominal, tanggal, jenis dan rekening sama sudah ada. Periksa transaksi sebelum mencatat ulang secara manual.'} as const;
  return {transaction:{id,name:draft.name,detail:draft.detail||undefined,type:draft.type,amount:draft.amount,date:draft.date,time:draft.time,dateSource:draft.dateSource,timeSource:draft.timeSource,category:draft.type==='transfer'?'Transfer':draft.type==='income'?'Lainnya':draft.category,account,...(draft.type==='transfer'?{to}:{})}} as const;
 }
+
+// Only auto-resolve to a uniquely identifiable account of the correct kind.
+// Account IDs never come from OCR, and an unknown QRIS source is never guessed.
+type ReceiptAccount={id:string;name:string;type:string};
+const providerAliases:Record<string,string[]> = {
+ BRI:['BRI','BRIMO','BANK RAKYAT INDONESIA'],BCA:['BCA','MYBCA','BANK CENTRAL ASIA'],
+ BNI:['BNI','WONDR','WONDR BY BNI','BANK NEGARA INDONESIA'],BSI:['BSI','BANK SYARIAH INDONESIA'],
+ MANDIRI:['MANDIRI','LIVIN'],BTN:['BTN','BANK TABUNGAN NEGARA'],'CIMB NIAGA':['CIMB NIAGA','CIMB','OCTO MOBILE'],
+ DANA:['DANA'],OVO:['OVO'],GOPAY:['GOPAY','GO PAY'],SHOPEEPAY:['SHOPEEPAY','SHOPEE PAY'],LINKAJA:['LINKAJA','LINK AJA']
+};
+const walletProviders=new Set(['DANA','OVO','GOPAY','SHOPEEPAY','LINKAJA']);
+const normalizeAccount=(s:string)=>' '+s.normalize('NFKC').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim()+' ';
+export function receiptAccounts(draft:Pick<ReceiptDraft,'type'|'source'|'destination'|'payment'|'withdrawal'>,accounts:readonly ReceiptAccount[]){
+ const provider=draft.type==='income'?draft.destination:draft.source;
+ const cash=accounts.filter(a=>a.type==='Cash');
+ const candidates=provider&&providerAliases[provider]?accounts.filter(a=>{
+  const kind=walletProviders.has(provider)?'E-wallet':'Bank';
+  if(a.type!==kind)return false;
+  const name=normalizeAccount(a.name);
+  const found=Object.entries(providerAliases).filter(([key,aliases])=>(walletProviders.has(key)?'E-wallet':'Bank')===kind&&aliases.some(alias=>name.includes(normalizeAccount(alias)))).map(([key])=>key);
+  return found.length===1&&found[0]===provider;
+ }):!provider&&draft.payment==='Tunai'&&draft.type!=='transfer'?cash:[];
+ const source=candidates.length===1?candidates[0].id:undefined;
+ const target=draft.type==='transfer'&&draft.withdrawal&&cash.length===1?cash[0].id:undefined;
+ return {source,target,candidates,cash,ready:!!(draft.type&&source&&(draft.type!=='transfer'||(target&&target!==source)))};
+}
