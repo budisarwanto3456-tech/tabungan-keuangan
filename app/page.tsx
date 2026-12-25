@@ -44,7 +44,7 @@ const quickPageIcons: Partial<Record<(typeof nav)[number][0], FeatureIconName>> 
 };
 const quickTransactionIcons = [['Pemasukan','income'],['Pengeluaran','expense'],['Transfer','transfer']] as const;
 const colors=['#a6f300','#d8ad56','#7b8fe1','#e58f79','#d5eea1','#a0a9b5','#64748b','#c2a3d3'];
-type ActionNotice={kind:'success'|'error'|'deleted'|'info';title:string;detail?:string};
+type ActionNotice={kind:'success'|'error'|'deleted'|'info';title:string;detail?:string;amount?:string};
 function ActionFeedback({notice}:{notice:ActionNotice}){
  const color=notice.kind==='error'?'#e53d4d':notice.kind==='deleted'?'#e08a28':notice.kind==='info'?'#2979e6':'#00b92b';
  return <div className="finora-action-feedback" role={notice.kind==='error'?'alert':'status'} aria-live={notice.kind==='error'?'assertive':'polite'}>
@@ -55,23 +55,29 @@ function ActionFeedback({notice}:{notice:ActionNotice}){
     </svg>
    </div>
    <div className="finora-action-copy"><strong>{notice.title}</strong>
+   {notice.amount&&<div className="finora-action-amount">{notice.amount}</div>}
    {notice.detail&&<p>{notice.detail}</p>}</div>
   </div>
   <style>{`
-   .finora-action-feedback{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;z-index:10050;padding:16px;color:#19221a}
-   .finora-action-card{width:max-content;max-width:min(100%,286px);box-sizing:border-box;display:flex;align-items:center;gap:10px;text-align:left;padding:12px 15px 12px 12px;background:rgba(248,252,248,.96);border:1px solid rgba(255,255,255,.85);border-radius:20px;box-shadow:0 8px 28px #14271724,inset 0 1px 0 #ffffffc9;animation:finora-feedback-enter .28s cubic-bezier(.2,.75,.3,1.15) both;overflow-wrap:anywhere}
-   .finora-action-symbol{width:36px;height:36px;flex:0 0 36px;border-radius:50%;display:grid;place-items:center;box-shadow:inset 0 1px 3px #ffffff45;animation:finora-feedback-pop .4s cubic-bezier(.18,.8,.28,1.3) both}
-   .finora-action-symbol svg{width:26px;height:26px}
-   .finora-action-copy{min-width:0;display:flex;flex-direction:column;gap:3px}
+   .finora-action-feedback{position:fixed;inset:0;display:grid;place-items:center;pointer-events:auto;z-index:10050;padding:16px;color:#19221a;background:rgba(19,30,22,.24);overscroll-behavior:contain}
+   .finora-action-card{width:min(100%,220px);min-height:178px;max-height:80vh;overflow:auto;box-sizing:border-box;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;text-align:center;padding:19px 16px;background:rgba(249,252,249,.97);border:1px solid rgba(255,255,255,.85);border-radius:14px;box-shadow:0 10px 36px #14271730,inset 0 1px 0 #ffffffc9;animation:finora-feedback-enter .28s cubic-bezier(.2,.75,.3,1.15) both;overflow-wrap:anywhere}
+   .finora-action-symbol{width:44px;height:44px;flex:0 0 44px;border-radius:50%;display:grid;place-items:center;box-shadow:inset 0 1px 3px #ffffff45;animation:finora-feedback-pop .4s cubic-bezier(.18,.8,.28,1.3) both}
+   .finora-action-symbol svg{width:32px;height:32px}
+   .finora-action-copy{width:100%;min-width:0;display:flex;flex-direction:column;align-items:center;gap:5px}
    .finora-action-stroke{stroke-dasharray:140;stroke-dashoffset:140;animation:finora-feedback-draw .45s .09s ease-out forwards}
-   .finora-action-card strong{font-size:13px;line-height:1.35;font-weight:700}
-   .finora-action-card p{font-size:12px;line-height:1.4;margin:0;color:#4c5a50}
+   .finora-action-card strong{font-size:14px;line-height:1.35;font-weight:700}
+   .finora-action-amount{font-size:19px;line-height:1.3;font-weight:750;font-variant-numeric:tabular-nums;max-width:100%;overflow-wrap:anywhere}
+   .finora-action-card p{font-size:12px;line-height:1.45;margin:0;color:#4c5a50;max-width:100%;overflow-wrap:anywhere}
+   .dark .finora-action-feedback{background:rgba(0,0,0,.36)}
    .dark .finora-action-card{background:rgba(29,42,35,.97);color:#f6fff6;border-color:#ffffff29;box-shadow:0 8px 28px #0005,inset 0 1px 0 #ffffff19}
    .dark .finora-action-card p{color:#d3e2d6}
-   @supports ((-webkit-backdrop-filter:blur(18px)) or (backdrop-filter:blur(18px))){
-    .finora-action-card{background:rgba(248,252,248,.76);-webkit-backdrop-filter:blur(18px) saturate(145%);backdrop-filter:blur(18px) saturate(145%)}
-    .dark .finora-action-card{background:rgba(29,42,35,.78)}
+   @supports ((-webkit-backdrop-filter:blur(9px)) or (backdrop-filter:blur(9px))){
+    .finora-action-feedback{-webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px);background:rgba(19,30,22,.15)}
+    .dark .finora-action-feedback{background:rgba(0,0,0,.28)}
+    .finora-action-card{background:rgba(248,252,248,.92)}
+    .dark .finora-action-card{background:rgba(29,42,35,.91)}
    }
+   @media(max-width:760px){.finora-action-feedback{padding:16px 16px calc(16px + 18vh);padding-bottom:calc(16px + 18dvh)}}
    @keyframes finora-feedback-enter{from{opacity:0;transform:translateY(12px) scale(.94)}to{opacity:1;transform:translateY(0) scale(1)}}
    @keyframes finora-feedback-pop{0%{opacity:0;transform:scale(.55)}100%{opacity:1;transform:scale(1)}}
    @keyframes finora-feedback-draw{to{stroke-dashoffset:0}}
@@ -145,7 +151,7 @@ function App(){
  useEffect(()=>{try{localStorage.removeItem('finora-demo');localStorage.removeItem('finora-mode');sessionStorage.removeItem('finora-guest');setDark(localStorage.getItem('finora-dark')==='true');setHidden(localStorage.getItem('finora-hidden')==='true')}catch{}setReady(true)},[]);
  useEffect(()=>{if(ready){localStorage.setItem('finora-dark',String(dark));localStorage.setItem('finora-hidden',String(hidden))}},[ready,dark,hidden]);
  useEffect(()=>{if(toast){const t=setTimeout(()=>setToast(''),2500);return()=>clearTimeout(t)}},[toast]);
- useEffect(()=>{if(feedback){const t=setTimeout(()=>setFeedback(null),feedback.kind==='error'?3500:2400);return()=>clearTimeout(t)}},[feedback]);
+ useEffect(()=>{if(feedback){const t=setTimeout(()=>setFeedback(null),4500);return()=>clearTimeout(t)}},[feedback]);
  const money=(n:number)=>hidden?'Rp ••••••':idr(n);
  const accountBalances=useMemo(()=>balances(data),[data]);
  const balance=(a:Account)=>accountBalances.get(a.id)??a.initial;
@@ -189,7 +195,7 @@ function App(){
   if(edit&&!(current[k] as any[]).some(x=>x.id===edit.id)){setErr('Catatan telah berubah. Buka kembali formulir.');return}
   const error=validateWorkspace(next,current);
   if(error){setErr(error);setFeedback({kind:'error',title:'Perubahan belum dicatat',detail:error});return}
-  dataRef.current=next;setData(next);setModal(null);setFeedback({kind:'success',title:fundingTx?'Dana awal dicatat':k==='tx'?(obj.type==='income'?'Pemasukan berhasil dicatat':obj.type==='transfer'?'Transfer berhasil dicatat':'Pengeluaran berhasil dicatat'):edit?'Perubahan berhasil dicatat':'Data berhasil ditambahkan',detail:k==='tx'?money(obj.amount)+' · Sinkronisasi otomatis':'Sinkronisasi otomatis'});
+  dataRef.current=next;setData(next);setModal(null);setFeedback({kind:'success',title:fundingTx?'Dana awal dicatat':k==='tx'?(obj.type==='income'?'Pemasukan berhasil dicatat':obj.type==='transfer'?'Transfer berhasil dicatat':'Pengeluaran berhasil dicatat'):edit?'Perubahan berhasil dicatat':'Data berhasil ditambahkan',amount:k==='tx'?money(obj.amount):undefined,detail:k==='tx'?obj.name:'Sinkronisasi otomatis'});
  };
  const remove=(k:keyof Data,id:string)=>{
   if(!confirm('Hapus data ini?'))return;
@@ -219,7 +225,7 @@ function App(){
   const next={...current,tx:[...current.tx,result.transaction]};
   const error=validateWorkspace(next,current);
   if(error){setFeedback({kind:'error',title:'Transaksi belum dicatat',detail:error});return error;}
-  dataRef.current=next;setData(next);setFeedback({kind:'success',title:result.transaction.type==='transfer'?'Transfer berhasil dicatat':result.transaction.type==='income'?'Pemasukan berhasil dicatat':'Pengeluaran berhasil dicatat',detail:money(result.transaction.amount)+' · '+result.transaction.name});
+  dataRef.current=next;setData(next);setFeedback({kind:'success',title:result.transaction.type==='transfer'?'Transfer berhasil dicatat':result.transaction.type==='income'?'Pemasukan berhasil dicatat':'Pengeluaran berhasil dicatat',amount:money(result.transaction.amount),detail:result.transaction.name});
   navigate('Transaksi');return null;
  };
  
@@ -231,7 +237,7 @@ function App(){
   const transaction:Tx={id:uid(),name:draft.name,amount:draft.amount,type:draft.type,category:draft.category,account,date};
   const next={...current,tx:[...current.tx,transaction]};const error=validateWorkspace(next,current);
   if(error)return error;
-  dataRef.current=next;setData(next);setFeedback({kind:'success',title:draft.type==='income'?'Pemasukan berhasil dicatat':'Pengeluaran berhasil dicatat',detail:money(draft.amount)+' · '+draft.name});
+  dataRef.current=next;setData(next);setFeedback({kind:'success',title:draft.type==='income'?'Pemasukan berhasil dicatat':'Pengeluaran berhasil dicatat',amount:money(draft.amount),detail:draft.name});
   navigate('Transaksi');return null;
  };
  const insightText=breakdown.length?('Pengeluaran terbesar bulan ini adalah '+breakdown[0].name+' ('+money(breakdown[0].amount)+'). Cek anggaran untuk menjaga arus kas.'): 'Tambahkan transaksi untuk mendapatkan analisis pengeluaran.';
