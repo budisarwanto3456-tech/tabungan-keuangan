@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {parseReceipt,automaticReceipt,receiptExpense,resolveReceipt} from '../lib/receipt.ts';
+import {parseReceipt,automaticReceipt,receiptExpense,resolveReceipt,receiptAccounts} from '../lib/receipt.ts';
 import {validateWorkspace,balances} from '../lib/financial.ts';
 const today='2026-12-23';
 const draft=parseReceipt('TOKO DUMMY\n23/12/2026\nSUBTOTAL 12.000\nTOTAL BAYAR Rp15.000\nKEMBALI 5.000');
@@ -63,3 +63,20 @@ const missing=resolveReceipt(parseReceipt('RESTO DUMMY\nTOTAL Rp39.000'),'2026-1
 assert.equal(automaticReceipt(resolveReceipt(parseReceipt('TOKO DUMMY\n30/02/26\nTOTAL 10.000'),'2026-12-25','09:00:00'),99,'2026-12-25'),false);
 assert.equal(automaticReceipt(resolveReceipt(parseReceipt('TOKO DUMMY\nTOTAL 10.000\nTOTAL 20.000'),'2026-12-25','09:00:00'),99,'2026-12-25'),false);
 console.log('ATM, QRIS, order summary, short date, fallback and transfer balance checks passed.');
+
+const accounts=[{id:'bri',name:'Bank BRI Britama',type:'Bank'},{id:'cash',name:'Dompet tunai',type:'Cash'},{id:'bca',name:'BCA',type:'Bank'},{id:'gopay',name:'GoPay',type:'E-wallet'}];
+assert.deepEqual([receiptAccounts(cashWithdrawal,accounts).source,receiptAccounts(cashWithdrawal,accounts).target,receiptAccounts(cashWithdrawal,accounts).ready],['bri','cash',true]);
+assert.equal(receiptAccounts(edc,accounts).source,'bri');
+assert.equal(receiptAccounts(edc,accounts).ready,true);
+assert.equal(receiptAccounts(order,accounts).ready,false); // QRIS alone does not identify a source
+assert.equal(receiptAccounts(cashWithdrawal,[...accounts,{id:'bri2',name:'BRImo kedua',type:'Bank'}]).ready,false);
+assert.equal(receiptAccounts(cashWithdrawal,[...accounts,{id:'cash2',name:'Cash kedua',type:'Cash'}]).ready,false);
+assert.equal(receiptAccounts(cashWithdrawal,accounts.filter(a=>a.type!=='Cash')).ready,false);
+assert.equal(receiptAccounts(cashWithdrawal,accounts.filter(a=>a.id!=='bri')).ready,false);
+assert.equal(receiptAccounts({...order,payment:'Tunai'},accounts).source,'cash');
+assert.equal(receiptAccounts({...order,source:'GOPAY'},accounts).source,'gopay');
+assert.equal(receiptAccounts({...edc,type:'income',destination:'BCA'},accounts).source,'bca');
+assert.equal(receiptAccounts({...edc,type:undefined},accounts).ready,false);
+assert.equal(receiptAccounts(edc,[{id:'bad',name:'BRI BCA',type:'Bank'}]).ready,false);
+assert.equal(receiptAccounts(edc,[{id:'bad',name:'BRI',type:'Cash'}]).ready,false);
+console.log('Unique account auto-post resolution checks passed.');
