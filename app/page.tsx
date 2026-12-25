@@ -52,19 +52,24 @@ function ActionFeedback({notice}:{notice:ActionNotice}){
      {notice.kind==='error'?<><path className="finora-action-stroke" d="M21 21L43 43"/><path className="finora-action-stroke" d="M43 21L21 43"/></>:notice.kind==='deleted'?<><path className="finora-action-stroke" d="M18 22H46M25 22V15H39V22M22 22L24 49H40L42 22M29 30V41M35 30V41" strokeWidth="4.5"/></>:notice.kind==='info'?<><path className="finora-action-stroke" d="M32 29V45"/><circle cx="32" cy="19" r="3.5" fill="white" stroke="none"/></>:<path className="finora-action-stroke" d="M16 32L28 44L49 20"/>}
     </svg>
    </div>
-   <strong>{notice.title}</strong>
-   {notice.detail&&<p>{notice.detail}</p>}
+   <div className="finora-action-copy"><strong>{notice.title}</strong>
+   {notice.detail&&<p>{notice.detail}</p>}</div>
   </div>
   <style>{`
-   .finora-action-feedback{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;z-index:10050;padding:24px;color:#19221a}
-   .finora-action-card{width:min(100%,320px);box-sizing:border-box;display:flex;align-items:center;flex-direction:column;text-align:center;padding:30px 22px 25px;background:#fff;border:1px solid rgba(22,40,23,.09);border-radius:28px;box-shadow:0 16px 64px #14271740;animation:finora-feedback-enter .35s cubic-bezier(.2,.75,.3,1.25) both;overflow-wrap:anywhere}
-   .finora-action-symbol{width:86px;height:86px;border-radius:50%;display:grid;place-items:center;margin-bottom:18px;animation:finora-feedback-pop .5s cubic-bezier(.18,.8,.28,1.48) both}
-   .finora-action-symbol svg{width:60px;height:60px}
-   .finora-action-stroke{stroke-dasharray:140;stroke-dashoffset:140;animation:finora-feedback-draw .55s .12s ease-out forwards}
-   .finora-action-card strong{font-size:19px;line-height:1.3;font-weight:750}
-   .finora-action-card p{font-size:14px;line-height:1.4;margin:8px 0 0;color:#606b62;max-height:130px;overflow:hidden}
-   .dark .finora-action-card{background:#1e2a22;color:#f6fff6;border-color:#314739}
+   .finora-action-feedback{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;z-index:10050;padding:16px;color:#19221a}
+   .finora-action-card{width:max-content;max-width:min(100%,286px);box-sizing:border-box;display:flex;align-items:center;gap:10px;text-align:left;padding:12px 15px 12px 12px;background:rgba(248,252,248,.96);border:1px solid rgba(255,255,255,.85);border-radius:20px;box-shadow:0 8px 28px #14271724,inset 0 1px 0 #ffffffc9;animation:finora-feedback-enter .28s cubic-bezier(.2,.75,.3,1.15) both;overflow-wrap:anywhere}
+   .finora-action-symbol{width:36px;height:36px;flex:0 0 36px;border-radius:50%;display:grid;place-items:center;box-shadow:inset 0 1px 3px #ffffff45;animation:finora-feedback-pop .4s cubic-bezier(.18,.8,.28,1.3) both}
+   .finora-action-symbol svg{width:26px;height:26px}
+   .finora-action-copy{min-width:0;display:flex;flex-direction:column;gap:3px}
+   .finora-action-stroke{stroke-dasharray:140;stroke-dashoffset:140;animation:finora-feedback-draw .45s .09s ease-out forwards}
+   .finora-action-card strong{font-size:13px;line-height:1.35;font-weight:700}
+   .finora-action-card p{font-size:12px;line-height:1.4;margin:0;color:#4c5a50}
+   .dark .finora-action-card{background:rgba(29,42,35,.97);color:#f6fff6;border-color:#ffffff29;box-shadow:0 8px 28px #0005,inset 0 1px 0 #ffffff19}
    .dark .finora-action-card p{color:#d3e2d6}
+   @supports ((-webkit-backdrop-filter:blur(18px)) or (backdrop-filter:blur(18px))){
+    .finora-action-card{background:rgba(248,252,248,.76);-webkit-backdrop-filter:blur(18px) saturate(145%);backdrop-filter:blur(18px) saturate(145%)}
+    .dark .finora-action-card{background:rgba(29,42,35,.78)}
+   }
    @keyframes finora-feedback-enter{from{opacity:0;transform:translateY(12px) scale(.94)}to{opacity:1;transform:translateY(0) scale(1)}}
    @keyframes finora-feedback-pop{0%{opacity:0;transform:scale(.55)}100%{opacity:1;transform:scale(1)}}
    @keyframes finora-feedback-draw{to{stroke-dashoffset:0}}
