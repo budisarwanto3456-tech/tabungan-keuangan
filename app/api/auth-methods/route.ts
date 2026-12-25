@@ -4,6 +4,7 @@ import type {AuthenticatorTransportFuture} from '@simplewebauthn/server';
 import {db,json,sameOrigin,digest,currentUser,newSession,sessionCookie,throttle,verifyPassword,safeEqual,newId} from '../../../lib/neon';
 import {isProvider,authOrigin,token,providerConfig,authorizationUrl,exchangeIdentity} from '../../../lib/auth-methods';
 import {SOCIAL_ONLY_PASSWORD} from '../../../lib/account';
+import {emailSchemaReady,otpEnabled} from '../../../lib/email-otp';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 type Pool=ReturnType<typeof db>;
@@ -76,6 +77,7 @@ export async function GET(r:NextRequest){
    callbackStage='link';
    // Link only under the still-valid authenticated password-verified session.
    const {rows}=await pool.query("INSERT INTO finora_oauth_identities(provider,subject,user_id,label) SELECT $1,$2,$3,$4 WHERE EXISTS (SELECT 1 FROM finora_sessions WHERE token_hash=$5 AND user_id=$3 AND expires_at>now()) ON CONFLICT DO NOTHING RETURNING user_id",[provider,identity.subject,requestedUser.id,identity.label,flow.session_hash]);
+   if(rows.length&&identity.email&&await emailSchemaReady(pool))await pool.query('UPDATE finora_users SET email_verified_at=COALESCE(email_verified_at,now()) WHERE id=$1 AND email=$2',[requestedUser.id,identity.email]);
    return redirectResult(origin,rows.length?'linked':'conflict');
   }
   callbackStage='login';
@@ -94,6 +96,13 @@ export async function GET(r:NextRequest){
     if(!inserted.rows.length){await client.query('ROLLBACK');return redirectResult(origin,'existing-email')}
     await client.query('INSERT INTO finora_workspaces(user_id) VALUES($1)',[userId]);
     await client.query('INSERT INTO finora_oauth_identities(provider,subject,user_id,label) VALUES($1,$2,$3,$4)',[provider,identity.subject,userId,identity.label]);
+   }
+   const emailSchema=await emailSchemaReady(client);
+   if(emailSchema&&identity.email)await client.query('UPDATE finora_users SET email_verified_at=COALESCE(email_verified_at,now()) WHERE id=$1 AND email=$2',[userId,identity.email]);
+   if(otpEnabled()){
+    if(!emailSchema){await client.query('ROLLBACK');return redirectResult(origin,'failed')}
+    const verified=await client.query('SELECT 1 FROM finora_users WHERE id=$1 AND email_verified_at IS NOT NULL',[userId]);
+    if(!verified.rows.length){await client.query('ROLLBACK');return redirectResult(origin,'verify-email')}
    }
    const session=await newSession(userId,client);await client.query('COMMIT');
    const res=redirectResult(origin,'signedin');sessionCookie(res,session);return res;
@@ -151,6 +160,11 @@ export async function POST(r:NextRequest){
     const result=await verifyAuthenticationResponse({response:b.response,expectedChallenge:flow.payload.challenge,expectedOrigin:origin,expectedRPID:rpID,credential:{id:key.credential_id,publicKey:new Uint8Array(Buffer.from(key.public_key,'base64url')),counter:Number(key.counter),transports:key.transports as AuthenticatorTransportFuture[]},requireUserVerification:true});
     if(!result.verified){await client.query('ROLLBACK');return failure()}
     await client.query('UPDATE finora_passkeys SET counter=$1,last_used_at=now() WHERE credential_id=$2',[result.authenticationInfo.newCounter,key.credential_id]);
+    if(otpEnabled()){
+     if(!await emailSchemaReady(client)){await client.query('ROLLBACK');return failure('Layanan verifikasi email belum tersedia.',503)}
+     const verified=await client.query('SELECT 1 FROM finora_users WHERE id=$1 AND email_verified_at IS NOT NULL',[key.user_id]);
+     if(!verified.rows.length){await client.query('ROLLBACK');return failure('Masuk sekali dengan email dan kata sandi untuk verifikasi email.',403)}
+    }
     const session=await newSession(key.user_id,client);await client.query('COMMIT');
     const res=json({ok:true});sessionCookie(res,session);flowCookie(res,'',true);return res;
    }catch{await client.query('ROLLBACK');return failure()}finally{client.release()}

@@ -2,10 +2,12 @@
 import nextWorker from './.open-next/worker.js';
 // @ts-ignore generated exports
 export * from './.open-next/worker.js';
+import {cleanupEmailChallenges} from './lib/email-otp-cleanup';
 import {scheduledNotifications} from './lib/notification-server';
 export default {
  fetch:nextWorker.fetch,
  async scheduled(controller:{scheduledTime:number},env:{DATABASE_URL?:string;FINORA_APP_ORIGIN?:string},ctx:{waitUntil:(p:Promise<unknown>)=>void}){
+  if(env.DATABASE_URL)ctx.waitUntil(cleanupEmailChallenges(env.DATABASE_URL).catch(()=>console.warn('Finora email challenge cleanup failed')));
   ctx.waitUntil(scheduledNotifications(env,new Date(controller.scheduledTime)).catch(()=>console.error('Finora scheduled notifications failed')));
  }
 };

@@ -1,6 +1,7 @@
 import {NextRequest} from 'next/server';
 import {db,json,sameOrigin,digest,hashPassword,verifyPassword,currentUser,newSession,sessionCookie,throttle} from '../../../lib/neon';
 import {passwordChangeError,validCurrentPassword,normalizeDisplayName,SOCIAL_ONLY_PASSWORD,initialPasswordError} from '../../../lib/account';
+import {emailSchemaReady} from '../../../lib/email-otp';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 
@@ -9,8 +10,9 @@ export async function GET(req:NextRequest){
  const pool=db();
  try{
   const user=await currentUser(req,pool);if(!user)return json({error:'Sesi berakhir. Masuk kembali.'},401);
-  const {rows}=await pool.query('SELECT created_at,password_hash, (SELECT count(*)::int FROM finora_sessions WHERE user_id=$1 AND expires_at>now()) AS active_sessions FROM finora_users WHERE id=$1',[user.id]);
-  return json({email:user.email,displayName:user.displayName,createdAt:rows[0].created_at,activeSessions:rows[0].active_sessions,needsPassword:rows[0].password_hash===SOCIAL_ONLY_PASSWORD});
+  const emailSchema=await emailSchemaReady(pool);
+  const {rows}=await pool.query('SELECT created_at,password_hash,'+(emailSchema?'email_verified_at,':'')+' (SELECT count(*)::int FROM finora_sessions WHERE user_id=$1 AND expires_at>now()) AS active_sessions FROM finora_users WHERE id=$1',[user.id]);
+  return json({email:user.email,displayName:user.displayName,createdAt:rows[0].created_at,activeSessions:rows[0].active_sessions,needsPassword:rows[0].password_hash===SOCIAL_ONLY_PASSWORD,emailVerified:emailSchema?!!rows[0].email_verified_at:null});
  }catch{return json({error:'Detail akun tidak dapat dimuat.'},503)}finally{await pool.end()}
 }
 
