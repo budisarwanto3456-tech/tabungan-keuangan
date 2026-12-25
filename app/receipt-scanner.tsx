@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {ScanLine,Check,FileImage,Camera,RotateCcw,ShieldCheck,AlertCircle,ArrowRight} from 'lucide-react';
 import type {Worker} from 'tesseract.js';
-import {parseReceipt,automaticReceipt,resolveReceipt,type ResolvedReceipt} from '../lib/receipt';
+import {parseReceipt,automaticReceipt,resolveReceipt,receiptAccounts,type ResolvedReceipt} from '../lib/receipt';
 type Props={onRecord:(d:ResolvedReceipt,account:string,to?:string)=>string|null;accounts:{id:string;name:string;type:string}[];today:string};
 const timeout=<T,>(p:Promise<T>,ms:number)=>new Promise<T>((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('timeout')),ms);p.then(v=>{clearTimeout(timer);resolve(v)},e=>{clearTimeout(timer);reject(e)})});
 async function prepare(file:File,contrast=false,rotation=0):Promise<Blob>{
@@ -29,12 +29,12 @@ async function prepare(file:File,contrast=false,rotation=0):Promise<Blob>{
  }finally{URL.revokeObjectURL(url)}
 }
 export default function ReceiptScanner({onRecord,accounts,today}:Props){
- const [text,setText]=useState(''),[busy,setBusy]=useState(false),[stage,setStage]=useState(''),[progress,setProgress]=useState(0),[error,setError]=useState(''),[preview,setPreview]=useState(''),[filename,setFilename]=useState(''),[confidence,setConfidence]=useState(0),[direction,setDirection]=useState<''|'income'|'expense'>(''),[account,setAccount]=useState(''),[target,setTarget]=useState(''),[scanTime,setScanTime]=useState('00:00:00');
- const active=useRef(true),worker=useRef<Worker|null>(null),lock=useRef(false),postLock=useRef(false),lastFile=useRef<File|null>(null),previewRef=useRef('');
+ const [text,setText]=useState(''),[busy,setBusy]=useState(false),[stage,setStage]=useState(''),[progress,setProgress]=useState(0),[error,setError]=useState(''),[preview,setPreview]=useState(''),[filename,setFilename]=useState(''),[confidence,setConfidence]=useState(0),[direction,setDirection]=useState<''|'income'|'expense'>(''),[account,setAccount]=useState(''),[target,setTarget]=useState(''),[scanTime,setScanTime]=useState('00:00:00'),[autoFailed,setAutoFailed]=useState(false);
+ const active=useRef(true),worker=useRef<Worker|null>(null),lock=useRef(false),postLock=useRef(false),autoAttempt=useRef(false),lastFile=useRef<File|null>(null),previewRef=useRef('');
  useEffect(()=>{active.current=true;return()=>{active.current=false;void worker.current?.terminate().catch(()=>{});if(previewRef.current)URL.revokeObjectURL(previewRef.current)}},[]);
  async function scan(file?:File){
   if(!file||lock.current)return;
-  setError('');setText('');setConfidence(0);setDirection('');setAccount('');setTarget('');setScanTime(new Date().toLocaleTimeString('en-GB',{hour12:false}));setProgress(0);postLock.current=false;
+  setError('');setText('');setConfidence(0);setDirection('');setAccount('');setTarget('');setScanTime(new Date().toLocaleTimeString('en-GB',{hour12:false}));setProgress(0);postLock.current=false;autoAttempt.current=false;setAutoFailed(false);
   if(!(['image/jpeg','image/png','image/webp','image/heic','image/heif'].includes(file.type)||(!file.type&&/\.(jpg|jpeg|png|webp|heic|heif)$/i.test(file.name)))||file.size>20*1024*1024){setError('Pilih foto JPG, PNG, WebP atau HEIC yang tidak melebihi 20 MB.');return}
   lastFile.current=file;setFilename(file.name);if(previewRef.current)URL.revokeObjectURL(previewRef.current);previewRef.current=URL.createObjectURL(file);setPreview(previewRef.current);
   lock.current=true;setBusy(true);setStage('Menyiapkan foto');setProgress(4);
@@ -78,10 +78,24 @@ export default function ReceiptScanner({onRecord,accounts,today}:Props){
  }
  const parsed=parseReceipt(text);const draft=resolveReceipt({...parsed,type:direction||parsed.type},today,scanTime);
  const eligible=!busy&&automaticReceipt(draft,confidence,today);
- const bank=draft.type==='income'?draft.destination:draft.source;
- const suggested=accounts.filter(a=>bank?a.name.trim().toUpperCase().replace(/^BANK\s+/,'')===bank:draft.payment==='Tunai'?a.type==='Cash':false);
- const cashAccounts=accounts.filter(a=>a.type==='Cash');
- function record(id:string,to?:string){if(!id||!eligible||!draft.type||postLock.current)return;if(draft.type==='transfer'&&(!to||to===id))return;postLock.current=true;setError('');const failure=onRecord(draft,id,to);if(failure){postLock.current=false;setAccount('');setTarget('');setError(failure)}}
+ const match=receiptAccounts(draft,accounts);
+ const suggested=match.candidates,cashAccounts=match.cash;
+ const selectedAccount=account||match.source||'',selectedTarget=target||match.target||'';
+ function record(id:string,to?:string){
+  if(!id||!eligible||!draft.type||postLock.current)return false;
+  if(draft.type==='transfer'&&(!to||to===id))return false;
+  postLock.current=true;setError('');
+  const failure=onRecord(draft,id,to);
+  if(failure){postLock.current=false;setError(failure);return false}
+  return true;
+ }
+ // One automatic attempt per scan; failed validations (including duplicates or
+ // insufficient funds) stay visible instead of retrying on every render.
+ useEffect(()=>{
+  if(!eligible||!match.ready||autoAttempt.current||postLock.current||!match.source)return;
+  autoAttempt.current=true;
+  if(!record(match.source,match.target))setAutoFailed(true);
+ });
  return <section className="card scanner-card scanner-v2">
  <div className="scan-title"><div className="scan-symbol"><ScanLine size={24}/></div><div><h3>Scan dokumen</h3><p>Struk belanja dan bukti transfer</p></div></div>
  <div className="ocr-source-grid">
@@ -97,7 +111,10 @@ export default function ReceiptScanner({onRecord,accounts,today}:Props){
  <div className="mini-grid"><div className="mini-metric"><span>Nominal</span><strong>{draft.amount?'Rp'+draft.amount.toLocaleString('id-ID'):'Perlu diisi'}</strong></div><div className="mini-metric"><span>Tanggal</span><strong>{draft.date||'Periksa ulang'}</strong><small>{draft.dateSource==='scan'?'Tanggal scan':''}</small></div><div className="mini-metric"><span>Jam</span><strong>{draft.time||'—'}</strong><small>{draft.timeSource==='scan'?'Jam scan (tidak terbaca)':''}</small></div></div>
  <p><strong>{draft.name}</strong></p>{draft.detail&&<p style={{overflowWrap:'anywhere'}}>{draft.detail}</p>}<div className="mini-grid"><div className="mini-metric"><span>Jenis</span><strong>{draft.type==='expense'?'Pengeluaran':draft.type==='income'?'Pemasukan':draft.type==='transfer'?'Transfer (tarik tunai)':'Periksa arah dana'}</strong></div><div className="mini-metric"><span>Kategori</span><strong>{draft.type==='income'?'Lainnya':draft.type==='transfer'?'Transfer':draft.category}</strong></div></div>{draft.digital&&<div className="scan-bank"><span>Pengirim <strong>{draft.source||'Periksa'}</strong></span><ArrowRight size={16}/><span>Penerima <strong>{draft.withdrawal?'Cash':draft.destination||'Periksa'}</strong></span></div>}
  {draft.digital&&!parsed.type&&<label>Jenis transaksi<select value={direction} onChange={e=>{setDirection(e.target.value as typeof direction);setAccount('')}}><option value="">Pilih arah dana</option><option value="expense">Pengeluaran</option><option value="income">Pemasukan</option></select></label>}
- {eligible&&accounts.length>0&&draft.type?<><label>{draft.type==='income'?'Dana masuk ke':'Sumber dana (pilih untuk langsung mencatat)'}<select value={account} onChange={e=>{const id=e.target.value;setAccount(id);if(draft.type!=='transfer')record(id);else if(cashAccounts.length===1)record(id,cashAccounts[0].id);else if(target)record(id,target)}}><option value="">Pilih bank, e-wallet atau cash</option>{['Bank','E-wallet','Cash'].map(type=><optgroup key={type} label={type}>{accounts.filter(a=>a.type===type&&(draft.type!=='transfer'||a.type!=='Cash')).map(a=><option key={a.id} value={a.id}>{a.name}{suggested.length===1&&suggested[0].id===a.id?' · Saran':''}</option>)}</optgroup>)}</select></label>{draft.type==='transfer'&&cashAccounts.length!==1&&<label>Rekening tunai tujuan<select value={target} onChange={e=>{setTarget(e.target.value);if(account)record(account,e.target.value)}}><option value="">Pilih cash</option>{cashAccounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}{draft.type==='transfer'&&!cashAccounts.length?<p className="note">Tambahkan rekening Cash terlebih dahulu untuk mencatat tarik tunai.</p>:<p className="note">Memilih rekening langsung mencatat transaksi.</p>}</>:<p className="note">{draft.blocked?'Status transaksi belum berhasil. Jangan catat sebagai transaksi selesai.':!draft.type?'Pilih arah dana dari bukti transfer.':'Hasil belum cukup jelas untuk dicatat otomatis. Ulangi scan atau gunakan Catat manual.'}</p>}
+ {eligible&&accounts.length>0&&draft.type?<>{match.ready&&!autoFailed?<p className="note" role="status">Rekening terdeteksi. Mencatat transaksi otomatis…</p>:<>
+ {(!match.source||autoFailed)?<label>{draft.type==='income'?'Dana masuk ke':'Sumber dana (pilih untuk langsung mencatat)'}<select value={selectedAccount} onChange={e=>{const id=e.target.value;setAccount(id);if(draft.type!=='transfer')record(id);else if(selectedTarget)record(id,selectedTarget)}}><option value="">Pilih bank, e-wallet atau cash</option>{['Bank','E-wallet','Cash'].map(type=><optgroup key={type} label={type}>{accounts.filter(a=>a.type===type&&(draft.type!=='transfer'||a.type!=='Cash')).map(a=><option key={a.id} value={a.id}>{a.name}{suggested.some(s=>s.id===a.id)?' · Saran':''}</option>)}</optgroup>)}</select></label>:<p className="note">Rekening terdeteksi: <strong>{accounts.find(a=>a.id===match.source)?.name}</strong></p>}
+ {draft.type==='transfer'&&(!match.target||autoFailed)&&cashAccounts.length>0&&<label>Rekening tunai tujuan<select value={selectedTarget} onChange={e=>{const id=e.target.value;setTarget(id);if(selectedAccount)record(selectedAccount,id)}}><option value="">Pilih cash</option>{cashAccounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
+ {draft.type==='transfer'&&!cashAccounts.length?<p className="note">Tambahkan rekening Cash terlebih dahulu untuk mencatat tarik tunai.</p>:autoFailed?<p className="note">Pencatatan otomatis gagal. Periksa pesan di atas sebelum mencoba kembali.</p>:<p className="note">Pilih hanya rekening yang belum terdeteksi.</p>}</>}</>:<p className="note">{draft.blocked?'Status transaksi belum berhasil. Jangan catat sebagai transaksi selesai.':!draft.type?'Pilih arah dana dari bukti transfer.':!accounts.length?'Tambahkan rekening terlebih dahulu.':'Hasil belum cukup jelas untuk dicatat otomatis. Ulangi scan atau gunakan Catat manual.'}</p>}
  <details><summary>Periksa teks hasil OCR</summary><textarea aria-label="Teks hasil OCR" rows={5} value={text} readOnly/></details>
 
  </div>}
