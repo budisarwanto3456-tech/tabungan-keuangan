@@ -42,6 +42,37 @@ const quickPageIcons: Partial<Record<(typeof nav)[number][0], FeatureIconName>> 
 const quickTransactionIcons = [['Pemasukan','income'],['Pengeluaran','expense'],['Transfer','transfer']] as const;
 const iconFor=(c:string)=>c.includes('Makanan')?Coffee:c.includes('Transport')?Car:c.includes('Tagihan')?Home:c.includes('Belanja')?ShoppingBag:c==='Gaji'||c==='Freelance'?Briefcase:Wallet;
 const colors=['#a6f300','#d8ad56','#7b8fe1','#e58f79','#d5eea1','#a0a9b5','#64748b','#c2a3d3'];
+type ActionNotice={kind:'success'|'error'|'deleted'|'info';title:string;detail?:string};
+function ActionFeedback({notice}:{notice:ActionNotice}){
+ const color=notice.kind==='error'?'#e53d4d':notice.kind==='deleted'?'#e08a28':notice.kind==='info'?'#2979e6':'#00b92b';
+ return <div className="finora-action-feedback" role={notice.kind==='error'?'alert':'status'} aria-live={notice.kind==='error'?'assertive':'polite'}>
+  <div className="finora-action-card">
+   <div className="finora-action-symbol" style={{background:color}}>
+    <svg viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="white" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round">
+     {notice.kind==='error'?<><path className="finora-action-stroke" d="M21 21L43 43"/><path className="finora-action-stroke" d="M43 21L21 43"/></>:notice.kind==='deleted'?<><path className="finora-action-stroke" d="M18 22H46M25 22V15H39V22M22 22L24 49H40L42 22M29 30V41M35 30V41" strokeWidth="4.5"/></>:notice.kind==='info'?<><path className="finora-action-stroke" d="M32 29V45"/><circle cx="32" cy="19" r="3.5" fill="white" stroke="none"/></>:<path className="finora-action-stroke" d="M16 32L28 44L49 20"/>}
+    </svg>
+   </div>
+   <strong>{notice.title}</strong>
+   {notice.detail&&<p>{notice.detail}</p>}
+  </div>
+  <style>{`
+   .finora-action-feedback{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;z-index:10050;padding:24px;color:#19221a}
+   .finora-action-card{width:min(100%,320px);box-sizing:border-box;display:flex;align-items:center;flex-direction:column;text-align:center;padding:30px 22px 25px;background:#fff;border:1px solid rgba(22,40,23,.09);border-radius:28px;box-shadow:0 16px 64px #14271740;animation:finora-feedback-enter .35s cubic-bezier(.2,.75,.3,1.25) both;overflow-wrap:anywhere}
+   .finora-action-symbol{width:86px;height:86px;border-radius:50%;display:grid;place-items:center;margin-bottom:18px;animation:finora-feedback-pop .5s cubic-bezier(.18,.8,.28,1.48) both}
+   .finora-action-symbol svg{width:60px;height:60px}
+   .finora-action-stroke{stroke-dasharray:140;stroke-dashoffset:140;animation:finora-feedback-draw .55s .12s ease-out forwards}
+   .finora-action-card strong{font-size:19px;line-height:1.3;font-weight:750}
+   .finora-action-card p{font-size:14px;line-height:1.4;margin:8px 0 0;color:#606b62;max-height:130px;overflow:hidden}
+   .dark .finora-action-card{background:#1e2a22;color:#f6fff6;border-color:#314739}
+   .dark .finora-action-card p{color:#d3e2d6}
+   @keyframes finora-feedback-enter{from{opacity:0;transform:translateY(12px) scale(.94)}to{opacity:1;transform:translateY(0) scale(1)}}
+   @keyframes finora-feedback-pop{0%{opacity:0;transform:scale(.55)}100%{opacity:1;transform:scale(1)}}
+   @keyframes finora-feedback-draw{to{stroke-dashoffset:0}}
+   @media(prefers-reduced-motion:reduce){.finora-action-card,.finora-action-symbol,.finora-action-stroke{animation:none;stroke-dashoffset:0}}
+  `}</style>
+ </div>
+}
+
 function App(){
  const mobile=useMobile();
  const [txPage,setTxPage]=useState(0);
@@ -49,6 +80,7 @@ function App(){
  const [data,setData]=useState<Data>(empty),[ready,setReady]=useState(false),[page,setPage]=useState('Overview'),[hidden,setHidden]=useState(false),[dark,setDark]=useState(false),[menu,setMenu]=useState(false),[month,setMonth]=useState(monthCode),[query,setQuery]=useState(''),[filter,setFilter]=useState('all'),[modal,setModal]=useState<string|null>(null),[edit,setEdit]=useState<any>(null),[form,setForm]=useState<any>({}),[err,setErr]=useState(''),[toast,setToast]=useState(''),[sim,setSim]=useState(0),[salary,setSalary]=useState(0),[alloc,setAlloc]=useState(25),[calOffset,setCalOffset]=useState(0);
  const [cloudUser,setCloudUser]=useState<{id:string,email:string,displayName?:string|null}|null>(null),[cloudConfigured,setCloudConfigured]=useState(false),[cloudRev,setCloudRev]=useState(0),[cloudSaved,setCloudSaved]=useState(''),[cloudMsg,setCloudMsg]=useState(''),[cloudBusy,setCloudBusy]=useState(false),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[invite,setInvite]=useState(''),[register,setRegister]=useState(false);
  const dataRef=useRef(data),saveLock=useRef(false),retryCount=useRef(0);dataRef.current=data;
+ const [feedback,setFeedback]=useState<ActionNotice|null>(null);
  const [authChecked,setAuthChecked]=useState(false),[showLogin,setShowLogin]=useState(true),[onboard,setOnboard]=useState(false),[saveFailure,setSaveFailure]=useState('');
  const unreadNotifications=useNotificationBadge(cloudUser?.id);
  // The system launch matches the white motion; restore the chosen theme after startup.
@@ -64,7 +96,7 @@ function App(){
  useEffect(()=>{if(!dirty)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[dirty]);
  const cloudRequest=async(path:string,method='GET',body?:unknown)=>{const r=await fetch(path,{method,cache:'no-store',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});const j=await r.json();if(!r.ok)throw Object.assign(new Error(j.error||'Koneksi gagal. Coba lagi.'),{status:r.status});return j};
  const applyCloud=(x:any)=>{retryCount.current=0;setData(x.data);setCloudRev(x.revision);setCloudSaved(JSON.stringify(x.data));setSaveFailure('')};
- const cloudAction=async(action:string)=>{if(cloudBusy)return;setCloudBusy(true);setCloudMsg('');try{if(action==='logout'){if(dirty&&!confirm('Keluar tanpa menyimpan perubahan terakhir?'))return;await disconnectNotificationDevice();await cloudRequest('/api/auth','POST',{action});setCloudUser(null);setShowLogin(true);setData(empty());setCloudSaved('');setCloudRev(0);setSaveFailure('');setPage('Overview');setModal(null);setForm({});setEdit(null);setPassword('');setInvite('');setOnboard(false)}else{const j=await cloudRequest('/api/auth','POST',{action,email,password,invite});setPassword('');setInvite('');setCloudUser(j.user);setCloudConfigured(true);applyCloud(await cloudRequest('/api/workspace'));setShowLogin(false);setPage(p=>p==='Notifications'?p:'Overview')}}catch(e){setCloudMsg((e as Error).message)}finally{setCloudBusy(false)}};
+ const cloudAction=async(action:string)=>{if(cloudBusy)return;setCloudBusy(true);setCloudMsg('');try{if(action==='logout'){if(dirty&&!confirm('Keluar tanpa menyimpan perubahan terakhir?'))return;await disconnectNotificationDevice();await cloudRequest('/api/auth','POST',{action});setFeedback(null);setCloudUser(null);setShowLogin(true);setData(empty());setCloudSaved('');setCloudRev(0);setSaveFailure('');setPage('Overview');setModal(null);setForm({});setEdit(null);setPassword('');setInvite('');setOnboard(false)}else{const j=await cloudRequest('/api/auth','POST',{action,email,password,invite});setPassword('');setInvite('');setCloudUser(j.user);setCloudConfigured(true);applyCloud(await cloudRequest('/api/workspace'));setShowLogin(false);setPage(p=>p==='Notifications'?p:'Overview')}}catch(e){setCloudMsg((e as Error).message)}finally{setCloudBusy(false)}};
  const loadCloud=async()=>{if(cloudBusy||!cloudUser)return;if(dirty&&!confirm('Muat ulang dan buang perubahan yang belum disimpan?'))return;setCloudBusy(true);setCloudMsg('');try{applyCloud(await cloudRequest('/api/workspace'));setShowLogin(false);setToast('Data terbaru dimuat')}catch(e){setCloudMsg((e as Error).message)}finally{setCloudBusy(false)}};
  const finishOnboard=()=>{localStorage.setItem('finora-onboarded-v1','1');setOnboard(false)};
  const saveCloud=async()=>{
@@ -106,6 +138,7 @@ function App(){
  useEffect(()=>{try{localStorage.removeItem('finora-demo');localStorage.removeItem('finora-mode');sessionStorage.removeItem('finora-guest');setDark(localStorage.getItem('finora-dark')==='true');setHidden(localStorage.getItem('finora-hidden')==='true')}catch{}setReady(true)},[]);
  useEffect(()=>{if(ready){localStorage.setItem('finora-dark',String(dark));localStorage.setItem('finora-hidden',String(hidden))}},[ready,dark,hidden]);
  useEffect(()=>{if(toast){const t=setTimeout(()=>setToast(''),2500);return()=>clearTimeout(t)}},[toast]);
+ useEffect(()=>{if(feedback){const t=setTimeout(()=>setFeedback(null),feedback.kind==='error'?3500:2400);return()=>clearTimeout(t)}},[feedback]);
  const money=(n:number)=>hidden?'Rp ••••••':idr(n);
  const accountBalances=useMemo(()=>balances(data),[data]);
  const balance=(a:Account)=>accountBalances.get(a.id)??a.initial;
@@ -147,16 +180,16 @@ function App(){
   if(fundingTx)next.tx=[...current.tx,fundingTx];
   if(edit&&!(current[k] as any[]).some(x=>x.id===edit.id)){setErr('Catatan telah berubah. Buka kembali formulir.');return}
   const error=validateWorkspace(next,current);
-  if(error){setErr(error);return}
-  dataRef.current=next;setData(next);setModal(null);setToast(fundingTx?'Dana awal dicatat sebagai pemasukan':'Perubahan dicatat');
+  if(error){setErr(error);setFeedback({kind:'error',title:'Perubahan belum dicatat',detail:error});return}
+  dataRef.current=next;setData(next);setModal(null);setFeedback({kind:'success',title:fundingTx?'Dana awal dicatat':k==='tx'?(obj.type==='income'?'Pemasukan berhasil dicatat':obj.type==='transfer'?'Transfer berhasil dicatat':'Pengeluaran berhasil dicatat'):edit?'Perubahan berhasil dicatat':'Data berhasil ditambahkan',detail:k==='tx'?money(obj.amount)+' · Sinkronisasi otomatis':'Sinkronisasi otomatis'});
  };
  const remove=(k:keyof Data,id:string)=>{
   if(!confirm('Hapus data ini?'))return;
   const current=dataRef.current;
   const next={...current,[k]:current[k].filter(x=>x.id!==id)};
   const error=validateWorkspace(next,current);
-  if(error){setToast(error);if(modal)setErr(error);return}
-  setData(next);setModal(null);setToast('Data dihapus');
+  if(error){setFeedback({kind:'error',title:'Data tidak dapat dihapus',detail:error});if(modal)setErr(error);return}
+  dataRef.current=next;setData(next);setModal(null);setFeedback({kind:'deleted',title:'Data berhasil dihapus',detail:'Sinkronisasi otomatis'});
  };
  const exportDraft=()=>{
   const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,exportedAt:new Date().toISOString(),data:dataRef.current},null,2)],{type:'application/json'}));
@@ -174,11 +207,11 @@ function App(){
  const recordReceipt=(draft:ResolvedReceipt,account:string,to?:string):string|null=>{
   const current=dataRef.current;
   const result=receiptExpense(draft,account,uid(),current.tx,to);
-  if('error' in result)return result.error??'Struk belum valid.';
+  if('error' in result){const message=result.error??'Struk belum valid.';setFeedback({kind:'error',title:'Transaksi belum dicatat',detail:message});return message;}
   const next={...current,tx:[...current.tx,result.transaction]};
   const error=validateWorkspace(next,current);
-  if(error)return error;
-  dataRef.current=next;setData(next);setToast('Transaksi struk dicatat · disinkronkan otomatis');
+  if(error){setFeedback({kind:'error',title:'Transaksi belum dicatat',detail:error});return error;}
+  dataRef.current=next;setData(next);setFeedback({kind:'success',title:result.transaction.type==='transfer'?'Transfer berhasil dicatat':result.transaction.type==='income'?'Pemasukan berhasil dicatat':'Pengeluaran berhasil dicatat',detail:money(result.transaction.amount)+' · '+result.transaction.name});
   navigate('Transaksi');return null;
  };
  
@@ -227,6 +260,7 @@ function App(){
  {['tx','debts','events','wish'].includes(modal)&&<label>Tanggal<input required type="date" value={form.date} onChange={e=>change('date',e.target.value)}/></label>}
  {err&&<p className="warning">{err}</p>}<div className="modal-actions">{modal==='tx'&&edit&&<button type="button" className="btn delete-tx" onClick={()=>remove('tx',edit.id)}><Trash2 size={15}/> Hapus</button>}<button type="button" className="btn" onClick={()=>setModal(null)}>Batal</button><button type="submit" className="btn primary"><Check size={17}/> Simpan</button></div></form></div></div>}
  {toast&&<div className="toast"><Check size={20}/>{toast}</div>}
+ {feedback&&<ActionFeedback notice={feedback}/>}
  </div>
 }
 export default App;
