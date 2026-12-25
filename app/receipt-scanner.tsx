@@ -74,7 +74,7 @@ export default function ReceiptScanner({onRecord,accounts,today}:Props){
    if(candidates.some(c=>{const p=parseReceipt(c.text);return c.confidence>=70&&p.recognized&&((p.amount&&selected.amount&&p.amount!==selected.amount)||(p.date&&selected.date&&p.date!==selected.date)||(p.time&&selected.time&&p.time!==selected.time))}))result={...result,confidence:0};
    if(active.current){setText(result.text.trim().slice(0,12000));setConfidence(result.confidence);setProgress(100);setStage('Scan selesai');if(!result.text.trim())setError('Teks belum terbaca. Coba foto lebih tajam atau catat manual.')}
   }catch(e){expired=true;if(active.current){setStage('Scan belum berhasil');setError('Foto belum bisa diproses. Coba ulang dengan koneksi stabil atau foto yang lebih jelas. Kamu tetap bisa mencatat transaksi manual.');}}
-  finally{try{await timeout(w?.terminate()??Promise.resolve(),5000)}catch{}worker.current=null;lock.current=false;if(active.current)setBusy(false)}
+  finally{try{if(w)await timeout(w.terminate(),5000)}catch{}worker.current=null;lock.current=false;if(active.current)setBusy(false)}
  }
  const parsed=parseReceipt(text);const draft=resolveReceipt({...parsed,type:direction||parsed.type},today,scanTime);
  const eligible=!busy&&automaticReceipt(draft,confidence,today);
