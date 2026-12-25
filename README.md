@@ -41,3 +41,8 @@ Menu Scan menyediakan dua input terpisah. **Ambil foto struk** menggunakan nativ
 - Endpoint akun memerlukan sesi serta pemeriksaan origin untuk mutasi. Perubahan kata sandi memverifikasi sandi lama, menerapkan panjang 12–128 karakter, membatasi percobaan, dan merotasi sesi perangkat saat ini sekaligus mengakhiri sesi lainnya. Keluar dari perangkat lain memerlukan sandi saat ini.
 - Uji validasi dengan `node scripts/test-account.mjs`. Tidak ada perubahan tabel finansial.
 - Migrasi `neon/003_account_profile.sql` menambah nama tampilan opsional tanpa mengubah catatan keuangan. Nama profil disinkronkan melalui endpoint akun; email login tetap tidak dapat diedit tanpa proses verifikasi email.
+
+
+### Custom domain migration
+
+`https://finoraa.id` is an additional production app origin; `FINORA_APP_ORIGIN` and `FINORA_AUTH_ORIGIN` may remain on the original Worker URL while existing installations migrate. `FINORA_ADDITIONAL_APP_ORIGIN` is an exact HTTPS origin, not a wildcard, and only authorizes requests arriving at that origin. Email/password authentication and workspace operations are supported on the new domain. OAuth callback and passkey RP configuration are still tied to the original authentication origin until a dedicated migration is completed. PWA installation, cookies, and browser push subscriptions are origin-specific: install/sign in/enable notifications again on the new origin. No financial database migration is required.

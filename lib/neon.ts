@@ -6,7 +6,12 @@ import {NextRequest,NextResponse} from 'next/server';
 export const db=()=>{if(!process.env.DATABASE_URL)throw new Error('Database belum dikonfigurasi');return new Pool({connectionString:process.env.DATABASE_URL,max:1,connectionTimeoutMillis:8000,idleTimeoutMillis:10000})};
 export const MODULES={accounts:'finora_accounts',tx:'finora_transactions',goals:'finora_goals',budgets:'finora_budgets',debts:'finora_debts',assets:'finora_assets',events:'finora_events',wish:'finora_wishlist'} as const;
 export const json=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'no-store'}});
-export const sameOrigin=(r:NextRequest)=>{const origin=r.headers.get('origin');return origin=== (process.env.FINORA_APP_ORIGIN||r.nextUrl.origin)};
+export const sameOrigin=(r:NextRequest)=>{
+ const origin=r.headers.get('origin');
+ const primary=process.env.FINORA_APP_ORIGIN||r.nextUrl.origin;
+ const additional=process.env.FINORA_ADDITIONAL_APP_ORIGIN;
+ return origin===primary||Boolean(additional&&origin===additional&&r.nextUrl.origin===additional);
+};
 export const digest=(v:string)=>createHash('sha256').update(v).digest('hex');
 const scrypt=promisify(scryptCallback);
 export async function hashPassword(password:string){const salt=randomBytes(16).toString('hex');const h=await scrypt(password,salt,64) as Buffer;return salt+':'+h.toString('hex')}
