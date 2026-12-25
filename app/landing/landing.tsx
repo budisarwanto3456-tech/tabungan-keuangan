@@ -1,6 +1,6 @@
 'use client';
-import {useEffect,useState} from 'react';
-import {ArrowDownLeft,ArrowUpRight,ArrowRight,Wallet,ScanLine,Mic,ChartNoAxesCombined,Target,ShieldCheck,CalendarDays,ChevronDown,Check,Smartphone,Menu,X,Layers3,TrendingUp,Eye,ArrowLeftRight,Plus,Bell,Home,UserRound,ReceiptText} from 'lucide-react';
+import {useEffect,useRef,useState,type RefObject} from 'react';
+import {ArrowDownLeft,ArrowUpRight,ArrowRight,Wallet,ScanLine,Mic,ChartNoAxesCombined,Target,ShieldCheck,CalendarDays,ChevronDown,Check,Smartphone,Menu,X,Layers3,TrendingUp,Eye,ArrowLeftRight,Plus,Bell,Home,UserRound,ReceiptText,ChevronLeft,ChevronRight,Pause,Play} from 'lucide-react';
 
 type Language='id'|'en';
 const copy={
@@ -57,18 +57,65 @@ function Accounts({t}:{t:typeof copy[Language]}){
 function Goals({t}:{t:typeof copy[Language]}){
  return <div className="fl-goals-demo" aria-hidden="true">{t.goals.map((name,i)=><div key={name}><img src={'/brand/goals/'+['emergency','vacation','gadget'][i]+'.webp'} alt="" width={36} height={36} loading="lazy"/><span><strong>{name}</strong><i><em style={{width:[68,42,84][i]+'%'}}/></i></span><b>{[68,42,84][i]}%</b></div>)}</div>
 }
+
+// Product previews are illustrative; never access authenticated finance data.
+function ProductShowcase({t,lang}:{t:typeof copy[Language];lang:Language}){
+ const [slide,setSlide]=useState(0),[visible,setVisible]=useState(false),[paused,setPaused]=useState(false),[hovered,setHovered]=useState(false),[focused,setFocused]=useState(false),[reduced,setReduced]=useState(false),[hidden,setHidden]=useState(false);
+ const section=useRef<HTMLElement>(null);
+ const labels=[t.home,t.transactions,t.scan,t.accounts,t.saving];
+ const descriptions=[t.dashboardText,t.features[2][1],t.features[0][1],t.features[1][1],t.features[3][1]];
+ const icons=[Home,ReceiptText,ScanLine,Wallet,Target];
+ useEffect(()=>{
+  const media=window.matchMedia('(prefers-reduced-motion: reduce)');
+  const sync=()=>{setReduced(media.matches);setHidden(document.hidden)};sync();
+  media.addEventListener('change',sync);document.addEventListener('visibilitychange',sync);
+  const observer=typeof IntersectionObserver!=='undefined'?new IntersectionObserver(([entry])=>setVisible(entry.isIntersecting),{threshold:0.15}):null;
+  if(section.current)observer?.observe(section.current);
+  return()=>{observer?.disconnect();media.removeEventListener('change',sync);document.removeEventListener('visibilitychange',sync)};
+ },[]);
+ useEffect(()=>{if(!visible||paused||hovered||focused||reduced||hidden)return;const timer=window.setInterval(()=>setSlide(n=>(n+1)%5),5000);return()=>window.clearInterval(timer)},[visible,paused,hovered,focused,reduced,hidden,slide]);
+ const select=(n:number)=>{setPaused(true);setSlide((n+5)%5)};
+ const isID=lang==='id';
+ return <section id="product-preview" className="fl-container fl-motion-showcase" ref={section} aria-label={isID?'Pratinjau aplikasi':'App preview'} onMouseEnter={()=>setHovered(true)} onMouseLeave={()=>setHovered(false)} onFocusCapture={()=>setFocused(true)} onBlurCapture={e=>{if(!e.currentTarget.contains(e.relatedTarget))setFocused(false)}}>
+ <div className="fl-motion-show-copy"><div className="fl-eyebrow"><span/>{isID?'JELAJAHI FINORA':'EXPLORE FINORA'}</div><h2>{isID?'Keuanganmu, dalam genggaman.':'Your money, within reach.'}</h2><div className="fl-showcase-tabs" role="group" aria-label={isID?'Pilih tampilan aplikasi':'Choose app screen'}>{labels.map((label,i)=>{const Icon=icons[i];return <button key={i} type="button" aria-pressed={slide===i} onClick={()=>select(i)}><Icon size={17}/>{label}</button>})}</div><div className="fl-showcase-description" key={slide}><h3>{labels[slide]}</h3><p>{descriptions[slide]}</p></div><a className="fl-button" href="/">{t.open}<ArrowUpRight size={17}/></a></div>
+ <div className="fl-motion-show-visual"><div className="fl-motion-orb"/><div className="fl-motion-phone"><div className="fl-motion-screen" key={slide}>{slide===0?<Dashboard t={t}/>:<><div className="fl-dash-head"><div className="fl-dash-brand"><img src="/brand/logo-192.png" width={28} height={28} alt=""/><strong>Finora</strong></div><Bell size={17}/></div><div className="fl-motion-screen-body"><h3>{labels[slide]}</h3>{slide===1?<><div className="fl-motion-totals"><div><small>{t.income}</small><strong>+Rp5.700.000</strong></div><div><small>{t.expense}</small><strong>−Rp2.450.000</strong></div></div><div className="fl-dash-trans">{[[0,t.coffee,'−Rp32.000'],[3,t.salary,'+Rp5.700.000'],[1,t.groceries,'−Rp145.000']].map(([i,n,v])=><div className="fl-dash-entry" key={String(n)}><Clay index={Number(i)}/><span>{n}</span><b className={String(v).startsWith('+')?'in':'out'}>{v}</b></div>)}</div><Chart t={t}/></>:slide===2?<><FeatureScan t={t}/><div className="fl-motion-scan-done"><Check size={17}/>{t.scanStatus}</div></>:slide===3?<><div className="fl-balance"><span>{t.balance}</span><strong>Rp7.730.000</strong><small>{t.accounts}</small></div><Accounts t={t}/></>:<><div className="fl-balance"><span>{t.saving}</span><strong>Rp8.400.000</strong><small>{t.example}</small></div><Goals t={t}/></>}</div><div className="fl-dash-nav">{[Home,ReceiptText,ScanLine,Wallet,UserRound].map((Icon,i)=><span key={i} className={i===2?'scan':i===slide?'selected':''}><Icon size={17}/><small>{[t.home,t.transactions,t.scan,t.accounts,t.profile][i]}</small></span>)}</div></>}</div></div><div className="fl-showcase-controls"><button type="button" onClick={()=>select(slide-1)} aria-label={isID?'Tampilan sebelumnya':'Previous screen'}><ChevronLeft size={20}/></button><span className="fl-showcase-count">{slide+1} / 5</span><button type="button" onClick={()=>select(slide+1)} aria-label={isID?'Tampilan berikutnya':'Next screen'}><ChevronRight size={20}/></button><button type="button" disabled={reduced} onClick={()=>setPaused(p=>!p)} aria-label={paused||reduced?(isID?'Putar slideshow':'Play slideshow'):(isID?'Jeda slideshow':'Pause slideshow')}>{paused||reduced?<Play size={17}/>:<Pause size={17}/>}</button></div><small className="fl-showcase-note">{t.illustration}</small></div>
+ </section>
+}
+
+function useLandingMotion(root:RefObject<HTMLDivElement|null>){
+ useEffect(()=>{
+  const el=root.current;if(!el)return;
+  const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
+  const wide=window.matchMedia('(min-width: 801px) and (hover: hover) and (pointer: fine)');
+  const hero=el.querySelector<HTMLElement>('.fl-hero');let active=false,frame=0;
+  const render=()=>{frame=0;if(!hero||!active||motion.matches||!wide.matches||document.hidden)return;const box=hero.getBoundingClientRect();const y=Math.max(0,Math.min(45,-box.top*.11));hero.style.setProperty('--fl-parallax',y+'px')};
+  const schedule=()=>{if(active&&!motion.matches&&wide.matches&&!document.hidden&&!frame)frame=requestAnimationFrame(render)};
+  const reset=()=>{if(motion.matches||!wide.matches){hero?.style.removeProperty('--fl-parallax')}else schedule()};
+  const updateVisibility=()=>{el.classList.toggle('fl-page-hidden',document.hidden);if(!document.hidden)schedule()};
+  const selector='.fl-hero,.fl-life,.fl-section-heading,.fl-feature,.fl-step-grid article,.fl-security,.fl-final,.fl-motion-showcase,.fl-end-wordmark,.fl-end-grid';
+  const elements=Array.from(el.querySelectorAll<HTMLElement>(selector));
+  const observer=typeof IntersectionObserver!=='undefined'?new IntersectionObserver(entries=>{for(const entry of entries){const target=entry.target as HTMLElement;target.classList.toggle('fl-in-view',entry.isIntersecting);if(entry.isIntersecting){target.classList.add('fl-revealed');}if(target===hero){active=entry.isIntersecting;if(active)schedule();}}},{threshold:0.08}):null;
+  if(observer)elements.forEach(node=>observer.observe(node));else elements.forEach(node=>node.classList.add('fl-in-view','fl-revealed'));
+  window.addEventListener('scroll',schedule,{passive:true});window.addEventListener('resize',reset,{passive:true});
+  motion.addEventListener('change',reset);wide.addEventListener('change',reset);document.addEventListener('visibilitychange',updateVisibility);updateVisibility();
+  return()=>{observer?.disconnect();window.removeEventListener('scroll',schedule);window.removeEventListener('resize',reset);motion.removeEventListener('change',reset);wide.removeEventListener('change',reset);document.removeEventListener('visibilitychange',updateVisibility);if(frame)cancelAnimationFrame(frame)};
+ },[root]);
+}
+
 export default function Landing(){
  const [lang,setLang]=useState<Language>('id'),[menu,setMenu]=useState(false);
+ const root=useRef<HTMLDivElement>(null);useLandingMotion(root);
  useEffect(()=>{const value=new URLSearchParams(location.search).get('lang');if(value==='en')setLang('en')},[]);
  const changeLang=(next:Language)=>{setLang(next);const u=new URL(location.href);if(next==='en')u.searchParams.set('lang','en');else u.searchParams.delete('lang');history.replaceState(null,'',u);setMenu(false)};
  const t=copy[lang],ids=['features','how','faq'];
- return <div className="finora-landing" id="top" lang={lang}>
+ return <div ref={root} className="finora-landing" id="top" lang={lang}>
  <header className="fl-header"><div className="fl-container fl-nav"><Logo/><nav className={menu?'fl-nav-links open':'fl-nav-links'} aria-label={lang==='id'?'Navigasi utama':'Main navigation'}>{t.nav.map((n,i)=><a key={n} href={'#'+ids[i]} onClick={()=>setMenu(false)}>{n}</a>)}</nav><div className="fl-nav-actions"><div className="fl-language" aria-label={t.language}><button type="button" aria-pressed={lang==='id'} onClick={()=>changeLang('id')}>ID</button><button type="button" aria-pressed={lang==='en'} onClick={()=>changeLang('en')}>EN</button></div><a className="fl-button fl-nav-cta" href="/">{t.open}<ArrowUpRight size={15}/></a><button className="fl-menu" type="button" aria-expanded={menu} aria-label={menu?t.close:t.menu} onClick={()=>setMenu(v=>!v)}>{menu?<X size={20}/>:<Menu size={20}/>}</button></div></div></header>
  <main>
  <section className="fl-hero fl-container"><img className="fl-landscape" src="/brand/landing/hills.webp" alt="" width={1600} height={900} fetchPriority="high"/><div className="fl-hero-copy"><div className="fl-eyebrow"><span/> {t.heroLabel}</div><h1>{t.heroTitle[0]} <em>{t.heroTitle[1]}</em></h1><p>{t.heroText}</p><div className="fl-hero-actions"><a className="fl-button" href="/">{t.heroCta}<ArrowUpRight size={19}/></a><a href="#features" className="fl-text-link">{t.secondary}<ArrowRight size={17}/></a></div></div><div className="fl-hero-product"><div className="fl-hero-mockup"><Dashboard t={t}/></div><div className="fl-hero-float"><div className="fl-float-icon"><ShieldCheck size={22}/></div><div><span>{t.safe}</span><strong>Rp3.250.000</strong><small>{t.example}</small></div><span className="fl-float-up"><TrendingUp size={20}/></span></div><div className="fl-hero-income"><span><ArrowDownLeft size={20}/></span><div><small>{t.income}</small><strong>+Rp5.700.000</strong><small>{t.example}</small></div></div></div><p className="fl-hero-disclaimer">{t.illustration}</p></section>
  <div className="fl-container fl-capability"><span><Wallet size={20}/>{t.accounts}</span><span><ScanLine size={20}/>{t.receipt}</span><span><Target size={20}/>{t.saving}</span><span><ChartNoAxesCombined size={20}/>{t.cashflow}</span></div>
  <section className="fl-container fl-life"><div className="fl-life-photo"><img src="/brand/landing/hero.webp" alt={lang==='id'?'Perempuan mengelola uang dari ponsel':'Woman managing money from her phone'} width={1200} height={900} loading="lazy"/></div><div className="fl-life-copy"><div className="fl-eyebrow"><span/>{t.dashboardLabel}</div><h2>{t.dashboardTitle}</h2><p>{t.dashboardText}</p><ul>{[t.features[0][0],t.features[1][0],t.features[3][0]].map(item=><li key={item}><Check size={16}/>{item}</li>)}</ul><a className="fl-button" href="/">{t.open}<ArrowUpRight size={18}/></a></div></section>
  <section className="fl-container fl-section" id="features"><div className="fl-section-heading"><h2>{t.featuresTitle}</h2><p>{t.featuresText}</p></div><div className="fl-bento"><article id="feature-capture" className="fl-feature fl-scan-card"><div><span className="fl-feature-icon"><ScanLine size={23}/></span><h3>{t.features[0][0]}</h3><p>{t.features[0][1]}</p></div><FeatureScan t={t}/></article><article id="feature-accounts" className="fl-feature fl-account-card"><div><span className="fl-feature-icon"><Layers3 size={23}/></span><h3>{t.features[1][0]}</h3><p>{t.features[1][1]}</p></div><Accounts t={t}/></article><article id="feature-cashflow" className="fl-feature fl-chart-card"><span className="fl-feature-icon"><ChartNoAxesCombined size={23}/></span><h3>{t.features[2][0]}</h3><p>{t.features[2][1]}</p><Chart compact t={t}/></article><article id="feature-goals" className="fl-feature fl-goal-card"><span className="fl-feature-icon"><Target size={23}/></span><h3>{t.features[3][0]}</h3><p>{t.features[3][1]}</p><Goals t={t}/></article><article id="feature-insight" className="fl-feature fl-insight-card"><span className="fl-feature-icon"><TrendingUp size={23}/></span><h3>{t.features[4][0]}</h3><p>{t.features[4][1]}</p><img src="/brand/landing/insight.webp" width={800} height={600} alt="" loading="lazy"/></article></div><p className="fl-demo-note">{t.illustration}</p></section>
+ <ProductShowcase t={t} lang={lang}/>
  <section className="fl-container fl-section fl-steps" id="how"><div className="fl-section-heading"><h2>{t.stepsTitle}</h2></div><div className="fl-step-grid">{t.steps.map(([title,detail],i)=><article key={title}><div className="fl-step-art"><Clay index={[11,6,3][i]}/></div><h3>{title}</h3><p>{detail}</p></article>)}</div></section>
  <section id="privacy" className="fl-container fl-security"><div className="fl-security-icon"><ShieldCheck size={48}/></div><div><h2>{t.secureTitle}</h2><p>{t.secureText}</p><ul>{t.securePoints.map(p=><li key={p}><Check size={18}/>{p}</li>)}</ul></div></section>
  <section className="fl-container fl-section fl-faq" id="faq"><div className="fl-section-heading"><h2>{t.faqTitle}</h2></div><div>{t.faq.map(([q,a])=><details key={q}><summary>{q}<ChevronDown size={20}/></summary><p>{a}</p></details>)}</div></section>
