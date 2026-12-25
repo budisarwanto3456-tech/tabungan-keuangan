@@ -115,8 +115,12 @@ export type ResolvedReceipt=ReceiptDraft & {dateSource?:'receipt'|'scan';timeSou
 export function resolveReceipt(draft:ReceiptDraft,today:string,scanTime:string):ResolvedReceipt{
  return {...draft,date:draft.date??(draft.dateUncertain?undefined:today),time:draft.time??scanTime,dateSource:draft.date?'receipt':'scan',timeSource:draft.time?'receipt':'scan'};
 }
+// Explicit review may bypass OCR confidence, never invalid or failed transactions.
+export function reviewableReceipt(draft:ReceiptDraft,today:string):boolean{
+ return !draft.blocked&&!draft.dateUncertain&&!draft.timeUncertain&&draft.recognized&&Number.isSafeInteger(draft.amount)&&draft.amount!>0&&draft.amount!<=1e12&&!!draft.date&&draft.date<=today;
+}
 export function automaticReceipt(draft:ReceiptDraft,confidence:number,today:string):boolean{
- return !draft.blocked&&!draft.dateUncertain&&!draft.timeUncertain&&draft.recognized&&Number.isFinite(confidence)&&confidence>=70&&Number.isSafeInteger(draft.amount)&&draft.amount!>0&&!!draft.date&&draft.date<=today;
+ return reviewableReceipt(draft,today)&&Number.isFinite(confidence)&&confidence>=70;
 }
 export function receiptExpense(draft:ResolvedReceipt,account:string,id:string,existing:ReadonlyArray<{name:string;type:string;amount:number;date:string;account:string;to?:string;time?:string}>,to?:string){
  if(draft.blocked||draft.dateUncertain||draft.timeUncertain||!account||!id||!draft.amount||!draft.date||!draft.type)return {error:'Nominal, tanggal, dan rekening wajib valid.'} as const;

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {parseReceipt,automaticReceipt,receiptExpense,resolveReceipt,receiptAccounts} from '../lib/receipt.ts';
+import {parseReceipt,automaticReceipt,reviewableReceipt,receiptExpense,resolveReceipt,receiptAccounts} from '../lib/receipt.ts';
 import {validateWorkspace,balances} from '../lib/financial.ts';
 const today='2026-12-23';
 const draft=parseReceipt('TOKO DUMMY\n23/12/2026\nSUBTOTAL 12.000\nTOTAL BAYAR Rp15.000\nKEMBALI 5.000');
@@ -80,3 +80,14 @@ assert.equal(receiptAccounts({...edc,type:undefined},accounts).ready,false);
 assert.equal(receiptAccounts(edc,[{id:'bad',name:'BRI BCA',type:'Bank'}]).ready,false);
 assert.equal(receiptAccounts(edc,[{id:'bad',name:'BRI',type:'Cash'}]).ready,false);
 console.log('Unique account auto-post resolution checks passed.');
+
+assert.equal(reviewableReceipt(edc,'2026-12-25'),true);
+assert.equal(automaticReceipt(edc,0,'2026-12-25'),false);
+assert.equal(reviewableReceipt({...edc,blocked:true},'2026-12-25'),false);
+assert.equal(reviewableReceipt({...edc,dateUncertain:true},'2026-12-25'),false);
+assert.equal(reviewableReceipt({...edc,timeUncertain:true},'2026-12-25'),false);
+assert.equal(reviewableReceipt({...edc,amount:undefined},'2026-12-25'),false);
+assert.equal(reviewableReceipt({...edc,date:'2026-12-26'},'2026-12-25'),false);
+assert.ok(receiptExpense(edc,'bri','review-edc',[]).transaction);
+assert.ok(receiptExpense(edc,'bri','review-duplicate',[receiptExpense(edc,'bri','review-edc',[]).transaction]).error);
+console.log('Explicit review can recover a readable receipt without bypassing validation or duplicate protection.');
