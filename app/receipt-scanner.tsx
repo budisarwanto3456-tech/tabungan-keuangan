@@ -2,28 +2,40 @@
 import {useEffect,useRef,useState} from 'react';
 import {ScanLine,Check,FileImage,Camera,RotateCcw,ShieldCheck,AlertCircle,ArrowRight} from 'lucide-react';
 import type {Worker} from 'tesseract.js';
-import {parseReceipt,automaticReceipt,type ReceiptDraft} from '../lib/receipt';
-type Props={onDraft:(d:ReceiptDraft)=>void;onRecord:(d:ReceiptDraft,account:string)=>string|null;accounts:{id:string;name:string;type:string}[];today:string};
+import {parseReceipt,automaticReceipt,resolveReceipt,type ResolvedReceipt} from '../lib/receipt';
+type Props={onRecord:(d:ResolvedReceipt,account:string,to?:string)=>string|null;accounts:{id:string;name:string;type:string}[];today:string};
 const timeout=<T,>(p:Promise<T>,ms:number)=>new Promise<T>((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('timeout')),ms);p.then(v=>{clearTimeout(timer);resolve(v)},e=>{clearTimeout(timer);reject(e)})});
-async function prepare(file:File,contrast=false):Promise<Blob>{
+async function prepare(file:File,contrast=false,rotation=0):Promise<Blob>{
  const url=URL.createObjectURL(file);
  try{
   const img=new Image();await timeout(new Promise<void>((res,rej)=>{img.onload=()=>res();img.onerror=()=>rej(Error('decode'));img.src=url}),10000);
-  const scale=Math.min(2.5,1800/Math.max(img.naturalWidth,img.naturalHeight),Math.sqrt(2200000/(img.naturalWidth*img.naturalHeight)));
-  const c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));
+  let sx=0,sy=0,sw=img.naturalWidth,sh=img.naturalHeight;
+  if(contrast){
+   // Locate neutral paper against colored backgrounds on a small sample, with padding.
+   const sample=document.createElement('canvas');sample.width=180;sample.height=Math.max(1,Math.round(180*sh/sw));const g=sample.getContext('2d',{willReadFrequently:true});
+   if(g){g.drawImage(img,0,0,sample.width,sample.height);const pixels=g.getImageData(0,0,sample.width,sample.height).data,rows=new Uint16Array(sample.height),cols=new Uint16Array(sample.width);
+    for(let y=0;y<sample.height;y++)for(let x=0;x<sample.width;x++){const i=(y*sample.width+x)*4,r=pixels[i],g=pixels[i+1],b=pixels[i+2];if(Math.max(r,g,b)-Math.min(r,g,b)<24&&(r+g+b)/3>110){rows[y]++;cols[x]++}}
+    const ys=Array.from(rows).map((v,i)=>v>sample.width*.35?i:-1).filter(i=>i>=0),xs=Array.from(cols).map((v,i)=>v>sample.height*.35?i:-1).filter(i=>i>=0);
+    if(ys.length&&xs.length){const l=Math.max(0,xs[0]-4),t=Math.max(0,ys[0]-4),r=Math.min(sample.width,xs.at(-1)!+5),b=Math.min(sample.height,ys.at(-1)!+5);
+     if((r-l)*(b-t)>sample.width*sample.height*.28){sx=Math.floor(l/sample.width*sw);sy=Math.floor(t/sample.height*sh);sw=Math.min(sw-sx,Math.ceil((r-l)/sample.width*sw));sh=Math.min(sh-sy,Math.ceil((b-t)/sample.height*sh));}
+    }
+   }
+  }
+  const scale=Math.min(2.5,2400/Math.max(sw,sh),Math.sqrt(3600000/(sw*sh)));
+  const c=document.createElement('canvas');const width=Math.max(1,Math.round(sw*scale)),height=Math.max(1,Math.round(sh*scale));c.width=rotation%180?height:width;c.height=rotation%180?width:height;
   const ctx=c.getContext('2d');if(!ctx)throw Error('canvas');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
-  if(contrast)ctx.filter='grayscale(1) contrast(1.45)';ctx.drawImage(img,0,0,c.width,c.height);
+  if(contrast)ctx.filter='grayscale(1) contrast(1.4)';ctx.translate(c.width/2,c.height/2);ctx.rotate(rotation*Math.PI/180);ctx.drawImage(img,sx,sy,sw,sh,-width/2,-height/2,width,height);
   return await new Promise<Blob>((res,rej)=>c.toBlob(b=>b?res(b):rej(Error('encode')),'image/png'));
  }finally{URL.revokeObjectURL(url)}
 }
-export default function ReceiptScanner({onDraft,onRecord,accounts,today}:Props){
- const [text,setText]=useState(''),[busy,setBusy]=useState(false),[stage,setStage]=useState(''),[progress,setProgress]=useState(0),[error,setError]=useState(''),[preview,setPreview]=useState(''),[filename,setFilename]=useState(''),[confidence,setConfidence]=useState(0),[direction,setDirection]=useState<''|'income'|'expense'>(''),[account,setAccount]=useState(''),[corrected,setCorrected]=useState(false);
+export default function ReceiptScanner({onRecord,accounts,today}:Props){
+ const [text,setText]=useState(''),[busy,setBusy]=useState(false),[stage,setStage]=useState(''),[progress,setProgress]=useState(0),[error,setError]=useState(''),[preview,setPreview]=useState(''),[filename,setFilename]=useState(''),[confidence,setConfidence]=useState(0),[direction,setDirection]=useState<''|'income'|'expense'>(''),[account,setAccount]=useState(''),[target,setTarget]=useState(''),[scanTime,setScanTime]=useState('00:00:00');
  const active=useRef(true),worker=useRef<Worker|null>(null),lock=useRef(false),postLock=useRef(false),lastFile=useRef<File|null>(null),previewRef=useRef('');
  useEffect(()=>{active.current=true;return()=>{active.current=false;void worker.current?.terminate().catch(()=>{});if(previewRef.current)URL.revokeObjectURL(previewRef.current)}},[]);
  async function scan(file?:File){
   if(!file||lock.current)return;
-  setError('');setText('');setConfidence(0);setDirection('');setAccount('');setCorrected(false);setProgress(0);postLock.current=false;
-  if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>8*1024*1024){setError('Pilih JPG, PNG atau WebP yang tidak melebihi 8 MB.');return}
+  setError('');setText('');setConfidence(0);setDirection('');setAccount('');setTarget('');setScanTime(new Date().toLocaleTimeString('en-GB',{hour12:false}));setProgress(0);postLock.current=false;
+  if(!(['image/jpeg','image/png','image/webp','image/heic','image/heif'].includes(file.type)||(!file.type&&/\.(jpg|jpeg|png|webp|heic|heif)$/i.test(file.name)))||file.size>20*1024*1024){setError('Pilih foto JPG, PNG, WebP atau HEIC yang tidak melebihi 20 MB.');return}
   lastFile.current=file;setFilename(file.name);if(previewRef.current)URL.revokeObjectURL(previewRef.current);previewRef.current=URL.createObjectURL(file);setPreview(previewRef.current);
   lock.current=true;setBusy(true);setStage('Menyiapkan foto');setProgress(4);
   let w:Worker|null=null;let pass=0;let expired=false;
@@ -42,44 +54,54 @@ export default function ReceiptScanner({onDraft,onRecord,accounts,today}:Props){
    w=await timeout(creating,45000);worker.current=w;if(!active.current)return;
    await timeout(w.setParameters({tessedit_pageseg_mode:PSM.AUTO}),5000);
    let result=(await timeout(w.recognize(image),45000)).data;
-   const first=parseReceipt(result.text);
-   if(!first.amount||!first.date||(first.digital&&(!first.source||!first.destination))||result.confidence<75){
-    pass=1;update(73,'Memperjelas dokumen');
-    try{const enhanced=await prepare(file,true);await timeout(w.setParameters({tessedit_pageseg_mode:PSM.SPARSE_TEXT}),5000);const second=(await timeout(w.recognize(enhanced),40000)).data;
-     const quality=(d:typeof result)=>{const p=parseReceipt(d.text);return (p.amount?100:0)+(p.date?45:0)+(p.source?15:0)+(p.destination?15:0)+d.confidence};
-     if(quality(second)>quality(result))result=second;
-     const a=first.amount,b=parseReceipt(second.text).amount;if(a&&b&&a!==b){result={...result,confidence:0};}
-    }catch{/* keep first complete result if retry fails */}
+   const quality=(d:typeof result)=>{const p=parseReceipt(d.text);return (p.amount?120:0)+(p.date?45:0)+(p.time?15:0)+(p.type?20:0)+(p.source?15:0)+(p.recognized?25:0)+Math.min(p.items.length,4)*8+d.confidence-(p.dateUncertain||p.blocked?150:0)};
+   const usable=(d:typeof result)=>{const p=parseReceipt(d.text);return !!p.amount&&!!p.date&&!!p.time&&p.recognized&&!p.dateUncertain&&!p.timeUncertain&&!!p.type&&(!p.withdrawal||!!p.source)&&d.confidence>=78};
+   const candidates=[result];
+   if(!usable(result)){
+    const rotations=[0,90,270,180];
+    for(const rotation of rotations){
+     if(!active.current||expired)break;
+     pass=1;update(73,rotation?'Memutar dan membaca ulang foto':'Memperjelas teks');
+     try{const enhanced=await prepare(file,true,rotation);await timeout(w.setParameters({tessedit_pageseg_mode:rotation===0?PSM.SINGLE_BLOCK:PSM.AUTO}),5000);
+      const next=(await timeout(w.recognize(enhanced),35000)).data;candidates.push(next);
+      if(quality(next)>quality(result))result=next;
+      if(usable(result))break;
+     }catch{break}
+    }
    }
+   // Reject contradictory credible totals rather than silently choosing one.
+   const selected=parseReceipt(result.text);
+   if(candidates.some(c=>{const p=parseReceipt(c.text);return c.confidence>=70&&p.recognized&&((p.amount&&selected.amount&&p.amount!==selected.amount)||(p.date&&selected.date&&p.date!==selected.date)||(p.time&&selected.time&&p.time!==selected.time))}))result={...result,confidence:0};
    if(active.current){setText(result.text.trim().slice(0,12000));setConfidence(result.confidence);setProgress(100);setStage('Scan selesai');if(!result.text.trim())setError('Teks belum terbaca. Coba foto lebih tajam atau catat manual.')}
   }catch(e){expired=true;if(active.current){setStage('Scan belum berhasil');setError('Foto belum bisa diproses. Coba ulang dengan koneksi stabil atau foto yang lebih jelas. Kamu tetap bisa mencatat transaksi manual.');}}
-  finally{try{await w?.terminate()}catch{}worker.current=null;lock.current=false;if(active.current)setBusy(false)}
+  finally{try{await timeout(w?.terminate()??Promise.resolve(),5000)}catch{}worker.current=null;lock.current=false;if(active.current)setBusy(false)}
  }
- const parsed=parseReceipt(text);const draft={...parsed,type:direction||parsed.type};
- const eligible=!busy&&!corrected&&automaticReceipt(draft,confidence,today);
+ const parsed=parseReceipt(text);const draft=resolveReceipt({...parsed,type:direction||parsed.type},today,scanTime);
+ const eligible=!busy&&automaticReceipt(draft,confidence,today);
  const bank=draft.type==='income'?draft.destination:draft.source;
  const suggested=accounts.filter(a=>bank?a.name.trim().toUpperCase().replace(/^BANK\s+/,'')===bank:draft.payment==='Tunai'?a.type==='Cash':false);
- function record(id:string){if(!id||!eligible||!draft.type||postLock.current)return;postLock.current=true;setError('');const failure=onRecord(draft,id);if(failure){postLock.current=false;setAccount('');setError(failure)}}
+ const cashAccounts=accounts.filter(a=>a.type==='Cash');
+ function record(id:string,to?:string){if(!id||!eligible||!draft.type||postLock.current)return;if(draft.type==='transfer'&&(!to||to===id))return;postLock.current=true;setError('');const failure=onRecord(draft,id,to);if(failure){postLock.current=false;setAccount('');setTarget('');setError(failure)}}
  return <section className="card scanner-card scanner-v2">
  <div className="scan-title"><div className="scan-symbol"><ScanLine size={24}/></div><div><h3>Scan dokumen</h3><p>Struk belanja dan bukti transfer</p></div></div>
  <div className="ocr-source-grid">
  <label className={'ocr-upload ocr-camera'+(busy?' ocr-disabled':'')}><Camera size={26}/><strong>Ambil foto</strong><small>Kamera</small><input aria-label="Ambil foto dengan kamera" type="file" accept="image/*" capture="environment" disabled={busy} onChange={e=>{void scan(e.target.files?.[0]);e.target.value=''}}/></label>
- <label className={'ocr-upload'+(busy?' ocr-disabled':'')}><FileImage size={26}/><strong>Pilih foto</strong><small>Galeri</small><input aria-label="Pilih foto dari galeri" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={e=>{void scan(e.target.files?.[0]);e.target.value=''}}/></label>
+ <label className={'ocr-upload'+(busy?' ocr-disabled':'')}><FileImage size={26}/><strong>Pilih foto</strong><small>Galeri</small><input aria-label="Pilih foto dari galeri" type="file" accept="image/*" disabled={busy} onChange={e=>{void scan(e.target.files?.[0]);e.target.value=''}}/></label>
  </div>
  {preview&&<div className={'scan-preview '+(busy?'is-scanning':'')}><img src={preview} alt="Pratinjau dokumen"/>{busy&&<div className="scanner-overlay"><i/><span/><b/><em/></div>}{!busy&&progress===100&&!error&&<div className="scan-check"><Check size={20}/></div>}</div>}
  {filename&&<div className="scan-filename"><FileImage size={16}/><span>{filename}</span>{!busy&&<button type="button" className="scan-retry" onClick={()=>void scan(lastFile.current||undefined)}><RotateCcw size={16}/> Ulang</button>}</div>}
  {(busy||progress>0)&&<div className="scan-progress" role="status"><div><strong>{stage}</strong><strong>{progress}%</strong></div><div className="scan-track" role="progressbar" aria-label="Progres OCR" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}><span style={{width:progress+'%'}}/></div></div>}
  {error&&<div className="scan-alert" role="alert"><AlertCircle size={18}/><span>{error}</span></div>}
  {text&&!busy&&<div className="scan-result">
- <div className="scan-result-header"><strong>Hasil pembacaan</strong><span>{draft.digital?'Bukti transfer':'Struk belanja'}</span></div>
- <div className="mini-grid"><div className="mini-metric"><span>Nominal</span><strong>{draft.amount?'Rp'+draft.amount.toLocaleString('id-ID'):'Perlu diisi'}</strong></div><div className="mini-metric"><span>Tanggal</span><strong>{draft.date||'Periksa ulang'}</strong></div></div>
- <p><strong>{draft.name}</strong></p>{draft.detail&&<p style={{overflowWrap:'anywhere'}}>{draft.detail}</p>}<div className="mini-grid"><div className="mini-metric"><span>Jenis</span><strong>{draft.type==='expense'?'Pengeluaran':draft.type==='income'?'Pemasukan':'Periksa arah dana'}</strong></div><div className="mini-metric"><span>Kategori</span><strong>{draft.type==='income'?'Lainnya':draft.category}</strong></div></div>{draft.digital&&<div className="scan-bank"><span>Pengirim <strong>{draft.source||'Periksa'}</strong></span><ArrowRight size={16}/><span>Penerima <strong>{draft.destination||'Periksa'}</strong></span></div>}
+ <div className="scan-result-header"><strong>Hasil pembacaan</strong><span>{draft.withdrawal?'Tarik tunai':draft.digital?'Bukti transfer':'Struk belanja'}</span></div>
+ <div className="mini-grid"><div className="mini-metric"><span>Nominal</span><strong>{draft.amount?'Rp'+draft.amount.toLocaleString('id-ID'):'Perlu diisi'}</strong></div><div className="mini-metric"><span>Tanggal</span><strong>{draft.date||'Periksa ulang'}</strong><small>{draft.dateSource==='scan'?'Tanggal scan':''}</small></div><div className="mini-metric"><span>Jam</span><strong>{draft.time||'—'}</strong><small>{draft.timeSource==='scan'?'Jam scan (tidak terbaca)':''}</small></div></div>
+ <p><strong>{draft.name}</strong></p>{draft.detail&&<p style={{overflowWrap:'anywhere'}}>{draft.detail}</p>}<div className="mini-grid"><div className="mini-metric"><span>Jenis</span><strong>{draft.type==='expense'?'Pengeluaran':draft.type==='income'?'Pemasukan':draft.type==='transfer'?'Transfer (tarik tunai)':'Periksa arah dana'}</strong></div><div className="mini-metric"><span>Kategori</span><strong>{draft.type==='income'?'Lainnya':draft.type==='transfer'?'Transfer':draft.category}</strong></div></div>{draft.digital&&<div className="scan-bank"><span>Pengirim <strong>{draft.source||'Periksa'}</strong></span><ArrowRight size={16}/><span>Penerima <strong>{draft.withdrawal?'Cash':draft.destination||'Periksa'}</strong></span></div>}
  {draft.digital&&!parsed.type&&<label>Jenis transaksi<select value={direction} onChange={e=>{setDirection(e.target.value as typeof direction);setAccount('')}}><option value="">Pilih arah dana</option><option value="expense">Pengeluaran</option><option value="income">Pemasukan</option></select></label>}
- {eligible&&accounts.length>0&&draft.type?<><label>{draft.type==='income'?'Dana masuk ke':'Sumber dana (pilih untuk langsung mencatat)'}<select value={account} onChange={e=>{const id=e.target.value;setAccount(id);record(id)}}><option value="">Pilih bank, e-wallet atau cash</option>{['Bank','E-wallet','Cash'].map(type=><optgroup key={type} label={type}>{accounts.filter(a=>a.type===type).map(a=><option key={a.id} value={a.id}>{a.name}{suggested.length===1&&suggested[0].id===a.id?' · Saran':''}</option>)}</optgroup>)}</select></label><p className="note">Memilih sumber dana langsung mencatat transaksi.</p></>:<p className="note">{draft.blocked?'Status transaksi belum berhasil. Jangan catat sebagai transaksi selesai.':!draft.type?'Pilih arah dana dari bukti transfer.':'Periksa nominal, tanggal, dan rekening sebelum mencatat.'}</p>}
- <details><summary>Periksa teks hasil OCR</summary><textarea aria-label="Teks hasil OCR" rows={5} value={text} onChange={e=>{setText(e.target.value.slice(0,12000));setCorrected(true);setError('')}}/></details>
- <button className="btn scan-main" onClick={()=>onDraft(draft)}><Check size={17}/> Buka draft & koreksi</button>
+ {eligible&&accounts.length>0&&draft.type?<><label>{draft.type==='income'?'Dana masuk ke':'Sumber dana (pilih untuk langsung mencatat)'}<select value={account} onChange={e=>{const id=e.target.value;setAccount(id);if(draft.type!=='transfer')record(id);else if(cashAccounts.length===1)record(id,cashAccounts[0].id);else if(target)record(id,target)}}><option value="">Pilih bank, e-wallet atau cash</option>{['Bank','E-wallet','Cash'].map(type=><optgroup key={type} label={type}>{accounts.filter(a=>a.type===type&&(draft.type!=='transfer'||a.type!=='Cash')).map(a=><option key={a.id} value={a.id}>{a.name}{suggested.length===1&&suggested[0].id===a.id?' · Saran':''}</option>)}</optgroup>)}</select></label>{draft.type==='transfer'&&cashAccounts.length!==1&&<label>Rekening tunai tujuan<select value={target} onChange={e=>{setTarget(e.target.value);if(account)record(account,e.target.value)}}><option value="">Pilih cash</option>{cashAccounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}{draft.type==='transfer'&&!cashAccounts.length?<p className="note">Tambahkan rekening Cash terlebih dahulu untuk mencatat tarik tunai.</p>:<p className="note">Memilih rekening langsung mencatat transaksi.</p>}</>:<p className="note">{draft.blocked?'Status transaksi belum berhasil. Jangan catat sebagai transaksi selesai.':!draft.type?'Pilih arah dana dari bukti transfer.':'Hasil belum cukup jelas untuk dicatat otomatis. Ulangi scan atau gunakan Catat manual.'}</p>}
+ <details><summary>Periksa teks hasil OCR</summary><textarea aria-label="Teks hasil OCR" rows={5} value={text} readOnly/></details>
+
  </div>}
- <div className="scan-privacy"><ShieldCheck size={17}/><span>Foto diproses di perangkat, tidak diunggah. JPG, PNG, WebP · maks. 8 MB.</span></div>
+ <div className="scan-privacy"><ShieldCheck size={17}/><span>Foto diproses di perangkat, tidak diunggah. JPG, PNG, WebP, HEIC jika browser mendukung · maks. 20 MB.</span></div>
  </section>
 }
 
