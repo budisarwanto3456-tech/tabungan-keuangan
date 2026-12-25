@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {mergeSpeech,readSpeechResults} from '../lib/voice-transcript.ts';
+const item=(transcript,isFinal=true,confidence=.95)=>({0:{transcript,confidence},isFinal});
+const texts=['beli','beli','beli air','beli air galon','beli air galon','beli air galon Rp10.000','beli air galon Rp10.000','beli air galon Rp10.000 dari','beli air galon Rp10.000 dari','beli air galon Rp10.000 dari BRI'];
+const expected='beli air galon Rp10.000 dari BRI';
+assert.equal(readSpeechResults(texts.map(t=>item(t))).text,expected);
+assert.equal(texts.reduce(mergeSpeech,''),expected);
+assert.equal(readSpeechResults([item('beli air galon'),item('beli air galon Rp10.000 dari BRI',false)]).text,expected);
+assert.equal(readSpeechResults([item(expected),item('beli air galon',false)]).partial,'');
+assert.equal(readSpeechResults([item('beli air galon Rp10.000 dari BRI'),item('beli kopi Rp20.000 dari BCA')]).text,expected+' beli kopi Rp20.000 dari BCA');
+assert.equal(mergeSpeech('beli air galon Rp10.000 dari','dari BRI'),expected);
+assert.equal(mergeSpeech('beli air galon Rp10000','beli air galon Rp10.000 dari BRI'),expected);
+assert.equal(readSpeechResults([item('beli'),item('beli air',false)]).partial,'beli air');
+assert.equal(readSpeechResults([item(expected,true,0)]).uncertain,true);
+assert.equal(mergeSpeech('beli air galon Rp10.000','beli air galon Rp20.000'),'beli air galon Rp10.000 beli air galon Rp20.000');
+console.log('Voice transcript regression tests passed.');
