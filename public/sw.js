@@ -15,7 +15,7 @@ self.addEventListener('push',event=>{
 self.addEventListener('notificationclick',event=>{
  event.notification.close();
  event.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(async clients=>{
- const client=clients.find(c=>new URL(c.url).origin===self.location.origin);
+ const client=clients.find(c=>{const url=new URL(c.url);return url.origin===self.location.origin&&url.pathname==='/' });
  if(client){await client.focus();client.postMessage({type:'finora-open-notifications'});return}
  await self.clients.openWindow('/?notifications=1')
  }))

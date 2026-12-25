@@ -37,5 +37,6 @@ export default function AuthScreen(p:Props){
  {!p.register&&<LoginMethods disabled={p.busy||!p.configured}/>}
  <button className="auth-link" onClick={()=>{p.setRegister(!p.register);setVisible(false)}}>{p.register?'Sudah punya akun? Masuk':'Belum punya akun? Daftar'}</button>
  <button className="auth-link auth-replay" onClick={()=>{setIndex(0);p.replay()}}>Kenali Finora</button>
+ <a className="auth-link" href="/landing" style={{display:"block",textAlign:"center",textDecoration:"none"}}>Tentang Finora</a>
  </>}</div></section></div>
 }
