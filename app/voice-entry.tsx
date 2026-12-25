@@ -1,32 +1,74 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
-import {Mic,Square,Check,AudioLines,Keyboard,AlertCircle} from 'lucide-react';
-import {parseQuickEntry} from '../lib/quick-entry';
-type Draft=NonNullable<ReturnType<typeof parseQuickEntry>>;
-export default function VoiceEntry({onDraft}:{onDraft:(d:Draft)=>void}){
- const [text,setText]=useState(''),[listening,setListening]=useState(false),[supported,setSupported]=useState(false),[message,setMessage]=useState(''),[seconds,setSeconds]=useState(0),[interim,setInterim]=useState('');
- const recognition=useRef<any>(null),alive=useRef(true),timer=useRef<ReturnType<typeof setTimeout>|null>(null);
- useEffect(()=>{alive.current=true;const w=window as any;setSupported(!!(w.SpeechRecognition||w.webkitSpeechRecognition));return()=>{alive.current=false;try{recognition.current?.abort()}catch{}if(timer.current)clearTimeout(timer.current)}},[]);
- useEffect(()=>{if(!listening)return;const id=setInterval(()=>setSeconds(n=>n+1),1000);return()=>clearInterval(id)},[listening]);
- function stop(){try{recognition.current?.stop()}catch{}}
- function start(){
-  if(recognition.current)return;setMessage('');setSeconds(0);setInterim('');
-  const w=window as any;const R=w.SpeechRecognition||w.webkitSpeechRecognition;if(!R){setMessage('Browser ini belum mendukung catat suara. Gunakan teks.');return}
-  const r=new R();recognition.current=r;r.lang='id-ID';r.interimResults=true;r.continuous=true;
-  let final='';
-  r.onstart=()=>{if(alive.current){setListening(true);timer.current=setTimeout(()=>{try{r.stop()}catch{}},30000)}};
-  r.onresult=(e:any)=>{if(!alive.current)return;let partial='';final='';for(let i=0;i<e.results.length;i++){const item=e.results[i];if(item.isFinal)final+=item[0].transcript+' ';else partial+=item[0].transcript+' '}setInterim(partial.trim());setText((final+partial).trim())};
-  r.onerror=(e:any)=>{if(alive.current)setMessage(e.error==='not-allowed'?'Izinkan mikrofon di pengaturan browser.':e.error==='no-speech'?'Suara belum terdengar. Coba lagi.':'Layanan pengenalan suara belum tersedia. Kamu bisa mengetik.')};
-  r.onend=()=>{recognition.current=null;if(timer.current)clearTimeout(timer.current);if(alive.current){setListening(false);setInterim('')}};
-  try{r.start()}catch{recognition.current=null;setMessage('Mikrofon belum dapat digunakan. Coba lagi.')}
+import {Mic,Square,Check,AudioLines,Keyboard,AlertCircle,ClipboardPaste} from 'lucide-react';
+import {parseQuickEntry,quickAccount,type QuickDraft} from '../lib/quick-entry';
+type Account={id:string;name:string;type:string};
+type Props={accounts:Account[];onRecord:(d:QuickDraft,account:string)=>string|null;onDraft:(d:QuickDraft,account?:string)=>void};
+const IDLE=10000,MAX=120000,CONFIDENCE=.65;
+type Session={active:boolean;rec:any;final:string;partial:string;confidence:number;uncertain:boolean;talking:boolean;idle:number;limit:number;retry:number;fallback:number;closing:boolean;done:boolean};
+const merge=(a:string,b:string)=>[a.trim(),b.trim()].filter(Boolean).join(' ');
+const stopTimers=(s:Session)=>{[s.idle,s.limit,s.retry,s.fallback].forEach(clearTimeout)};
+export default function VoiceEntry(props:Props){
+ const [text,setText]=useState(''),[listening,setListening]=useState(false),[supported,setSupported]=useState(false),[message,setMessage]=useState(''),[seconds,setSeconds]=useState(0),[interim,setInterim]=useState(''),[account,setAccount]=useState('');
+ const current=useRef<Session|null>(null),latest=useRef(props),alive=useRef(true),posting=useRef(false);latest.current=props;
+ useEffect(()=>{alive.current=true;const w=window as any;setSupported(!!(w.SpeechRecognition||w.webkitSpeechRecognition));return()=>{alive.current=false;const s=current.current;if(s){s.active=false;s.done=true;stopTimers(s);try{s.rec?.abort()}catch{}current.current=null}}},[]);
+ useEffect(()=>{if(!listening)return;const id=window.setInterval(()=>setSeconds(n=>n+1),1000);return()=>clearInterval(id)},[listening]);
+ function post(d:QuickDraft,id:string){if(posting.current)return;posting.current=true;const error=latest.current.onRecord(d,id);if(error){posting.current=false;setMessage(error)}}
+ function finish(s:Session,auto:boolean,reason?:string){
+  if(s.done||!alive.current||current.current!==s)return;s.done=true;s.active=false;stopTimers(s);current.current=null;setListening(false);setInterim('');
+  const transcript=merge(s.final,s.partial)||'';setText(transcript);
+  const d=parseQuickEntry(transcript),id=d&&quickAccount(d.accountHint,latest.current.accounts);setAccount(id||'');
+  if(auto&&d&&id&&!d.reviewOnly&&!s.partial&&!s.uncertain&&s.confidence>=CONFIDENCE){post(d,id);return}
+  setMessage(reason||(!transcript?'Belum ada suara yang terbaca. Coba lagi.':!d?'Nominal atau nama belum jelas. Periksa teks hasil suara.':!id?'Pilih rekening yang benar sebelum mencatat.':'Periksa hasil suara sebelum mencatat.'));
  }
- const draft=parseQuickEntry(text);
- return <section className="card voice-card"><div className="scan-title"><div className="scan-symbol"><AudioLines size={24}/></div><div><h3>Catat dengan suara</h3><p>Ucapkan atau ketik transaksi</p></div></div>
- <div className={'voice-stage '+(listening?'listening':'')}><button type="button" className="voice-mic" disabled={!supported&&!listening} onClick={listening?stop:start} aria-label={listening?'Berhenti merekam':'Mulai catat suara'}>{listening?<Square size={27}/>:<Mic size={33}/>}</button>
- <div className="voice-wave" aria-hidden="true">{Array.from({length:13},(_,i)=><i key={i} style={{'--i':i} as React.CSSProperties}/>)}</div><strong>{listening?'Sedang mendengarkan · '+String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0'):supported?'Ketuk mikrofon untuk mulai':'Gunakan pencatatan teks'}</strong><small>{listening?(interim?'Membaca ucapan…':'Ucapkan dengan jelas'):'Contoh: kopi lima ribu rupiah'}</small></div>
- <label className="voice-input"><span><Keyboard size={16}/> Teks transaksi</span><textarea rows={3} value={text} disabled={listening} placeholder="Contoh: beli kopi 5000" onChange={e=>{setText(e.target.value);setMessage('')}}/></label>
- {draft&&<div className="voice-summary"><div><small>{draft.type==='income'?'Pemasukan':'Pengeluaran'}</small><strong>{draft.name}</strong></div><b>Rp{draft.amount.toLocaleString('id-ID')}</b></div>}
- {message&&<div className="scan-alert" role="alert"><AlertCircle size={17}/><span>{message}</span></div>}
- <button className="btn primary scan-main" disabled={listening||!text.trim()} onClick={()=>{if(!draft){setMessage('Nominal belum terbaca. Contoh: makan 25000.');return}onDraft(draft)}}><Check size={19}/> Buat draft transaksi</button>
- <p className="note">Pengenalan suara bergantung pada browser dan dapat diproses oleh penyedia layanan suara perangkat. Periksa draft sebelum menyimpan.</p></section>
+ function close(s:Session,auto=true){
+  if(s.done||s.closing)return;s.closing=true;s.active=false;clearTimeout(s.idle);clearTimeout(s.retry);clearTimeout(s.limit);
+  if(!s.rec){finish(s,auto);return}
+  try{s.rec.stop()}catch{finish(s,false);return}
+  s.fallback=window.setTimeout(()=>{finish(s,false);try{s.rec?.abort()}catch{}},1800);
+ }
+ function schedule(s:Session){clearTimeout(s.idle);if(s.active&&!s.talking)s.idle=window.setTimeout(()=>close(s),IDLE)}
+ function start(){
+  if(current.current||posting.current)return;
+  const w=window as any,R=w.SpeechRecognition||w.webkitSpeechRecognition;
+  if(!R){setMessage('Browser belum mendukung pengenalan suara. Gunakan teks.');return}
+  setMessage('');setSeconds(0);setText('');setInterim('');setAccount('');setListening(true);
+  const s:Session={active:true,rec:null,final:'',partial:'',confidence:1,uncertain:false,talking:false,idle:0,limit:0,retry:0,fallback:0,closing:false,done:false};current.current=s;
+  const valid=()=>alive.current&&current.current===s&&!s.done;
+  function connect(){
+   if(!valid()||!s.active)return;
+   const r=new R();s.rec=r;r.lang='id-ID';r.interimResults=true;r.continuous=true;r.maxAlternatives=1;
+   let cycleFinal='',cyclePartial='',cycleConfidence=1,cycleUncertain=false;
+   let fatal=false,reason='';
+   const update=()=>{if(valid()){setText(merge(s.final,merge(cycleFinal,cyclePartial)));setInterim(cyclePartial)}};
+   r.onspeechstart=()=>{if(!valid())return;s.talking=true;clearTimeout(s.idle);s.idle=0};
+   r.onspeechend=()=>{if(!valid())return;s.talking=false;schedule(s)};
+   r.onresult=(e:any)=>{if(!valid())return;cycleFinal='';cyclePartial='';cycleConfidence=1;cycleUncertain=false;
+    for(let i=0;i<e.results.length;i++){const item=e.results[i],a=item[0];if(!a)continue;const t=String(a.transcript||'').trim();if(item.isFinal){cycleFinal=merge(cycleFinal,t);if(!Number.isFinite(a.confidence)||a.confidence<=0)cycleUncertain=true;else cycleConfidence=Math.min(cycleConfidence,a.confidence)}else cyclePartial=merge(cyclePartial,t)}
+    s.partial=merge(cycleFinal,cyclePartial);update();schedule(s);
+   };
+   r.onerror=(e:any)=>{if(!valid()||s.closing)return;if(e.error==='no-speech'||e.error==='aborted')return;fatal=true;s.active=false;reason=e.error==='not-allowed'||e.error==='service-not-allowed'?'Izinkan mikrofon melalui pengaturan browser.':'Layanan suara terputus. Periksa teks atau coba lagi.';setMessage(reason);try{r.abort()}catch{};s.fallback=window.setTimeout(()=>finish(s,false,reason),1500)};
+   r.onend=()=>{if(!valid())return;s.rec=null;s.talking=false;s.final=merge(s.final,cycleFinal);s.confidence=Math.min(s.confidence,cycleConfidence);s.uncertain||=cycleUncertain;
+    if(cyclePartial){s.final=merge(s.final,cyclePartial);s.uncertain=true}s.partial='';setText(s.final);setInterim('');
+    if(s.closing||fatal||!s.active){finish(s,!fatal,reason);return}
+    // Chrome may end a continuous session on its own. Resume without clearing text
+    // or extending the existing silence deadline indefinitely.
+    if(!s.idle)schedule(s);s.retry=window.setTimeout(connect,250);
+   };
+   try{r.start()}catch{fatal=true;s.active=false;finish(s,false)}
+  }
+  schedule(s);s.limit=window.setTimeout(()=>close(s),MAX);connect();
+ }
+ const draft=parseQuickEntry(text),detected=draft&&quickAccount(draft.accountHint,props.accounts);
+ const selected=account||detected||'';
+ const editText=(t:string)=>{setText(t);setAccount('');setMessage('');posting.current=false};
+ return <section className="card voice-card"><div className="scan-title"><div className="scan-symbol"><AudioLines size={24}/></div><div><h3>Catat dengan suara</h3><p>Ucapkan nominal dan rekening</p></div></div>
+ <div className={'voice-stage '+(listening?'listening':'')}><button type="button" className="voice-mic" disabled={!supported&&!listening} onClick={()=>listening?current.current&&close(current.current):start()} aria-label={listening?'Selesaikan rekaman':'Mulai catat suara'}>{listening?<Square size={27}/>:<Mic size={33}/>}</button>
+ <div className="voice-wave" aria-hidden="true">{Array.from({length:13},(_,i)=><i key={i} style={{'--i':i} as React.CSSProperties}/>)}</div><strong>{listening?'Sedang mendengarkan · '+String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0'):supported?'Ketuk mikrofon untuk mulai':'Gunakan pencatatan teks'}</strong><small>{listening?(interim?'Membaca ucapan…':'Jeda hingga 10 detik — lanjutkan bicara'):'Contoh: beli kopi 32 ribu pakai BRI'}</small></div>
+ <label className="voice-input"><span><Keyboard size={16}/> Teks transaksi</span><textarea rows={3} value={text} disabled={listening} placeholder="Contoh: beli kopi 32 ribu pakai BRI" onChange={e=>editText(e.target.value)}/></label>
+ <button type="button" className="btn voice-paste" disabled={listening} onClick={async()=>{try{editText(await navigator.clipboard.readText())}catch{setMessage('Tempel teks langsung di kotak transaksi.')}}}><ClipboardPaste size={17}/> Tempel teks</button>
+ {draft&&<><div className="voice-summary"><div><small>{draft.type==='income'?'Pemasukan':'Pengeluaran'} · {draft.category}</small><strong>{draft.name}</strong></div><b>Rp{draft.amount.toLocaleString('id-ID')}</b></div><label>Rekening<select value={selected} disabled={listening} onChange={e=>setAccount(e.target.value)}><option value="">Pilih rekening</option>{props.accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label></>}
+ {message&&<div className="scan-alert" role="status"><AlertCircle size={17}/><span>{message}</span></div>}
+ <button className="btn primary scan-main" disabled={listening||!draft||!selected} onClick={()=>{if(draft&&selected){if(draft.reviewOnly)props.onDraft(draft,selected);else post(draft,selected)}}}><Check size={19}/> {draft?.reviewOnly?'Periksa transaksi':'Catat transaksi'}</button>
+ <p className="note">Suara yang jelas dengan nominal dan rekening unik langsung dicatat. Jika ragu, Finora meminta pemeriksaan. Pengenalan suara dapat diproses oleh layanan browser.</p></section>
 }

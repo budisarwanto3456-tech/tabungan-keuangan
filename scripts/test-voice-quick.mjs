@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+const {outputFiles}=await build({stdin:{contents:"export * from './lib/quick-entry';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
+const {parseQuickEntry:p,quickAccount:a}=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].contents).toString('base64'));
+const accounts=[{id:'bri',name:'Bank BRI',type:'Bank'},{id:'bca',name:'BCA',type:'Bank'},{id:'cash',name:'Uang tunai',type:'Cash'}];
+for(const [s,n] of [['kopi lima ribu rupiah',5000],['makan 25 ribu',25000],['beli 2,5 juta',2500000],['Beli kopi tiga puluh dua ribu pakai be er i',32000],['beli kopi pakai BRI 32.000',32000],['beli kopi 32 ribu, pakai BRI',32000]])assert.equal(p(s)?.amount,n,s);
+assert.equal(p('gaji dua juta masuk ke BRI')?.type,'income');
+assert.equal(p('beli kopi 32 ribu pakai BRI')?.category,'Makanan & Minuman');
+assert.equal(a(p('beli kopi 32 ribu pakai BRI').accountHint,accounts),'bri');
+assert.equal(a('bri',[...accounts,{id:'bri2',name:'BRI kedua',type:'Bank'}]),undefined);
+assert.equal(a('tunai',accounts),'cash');assert.equal(a('mandiri',accounts),undefined);
+assert.equal(p('beli kopi pakai BRI'),null);assert.equal(p('beli kopi 32 ribu dan 40 ribu'),null);
+assert(p('jangan beli kopi 32 ribu pakai BRI').reviewOnly);
+assert(p('transfer 32 ribu dari BRI').reviewOnly);
+console.log('Voice parser tests passed.');
