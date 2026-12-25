@@ -1,0 +1,27 @@
+/* Compact local sprite; no animated filter or external logo request on scroll. */
+.finora-transaction-art,.finora-account-art{display:inline-grid;place-items:center;position:relative;isolation:isolate;flex:0 0 auto;width:44px;height:44px;border-radius:13px;background:var(--soft);border:1px solid #9eae9d26;overflow:visible}
+.finora-transaction-art.income{background:var(--flow-income-bg,var(--soft))}
+.finora-transaction-art.expense{background:var(--flow-expense-bg,var(--soft))}
+.finora-transaction-art.transfer{background:var(--flow-transfer-bg,var(--soft))}
+.finora-clay{display:block;width:100%;height:100%;aspect-ratio:1;background-image:url('/brand/transactions-3d.webp');background-repeat:no-repeat;background-size:400% 300%}
+.finora-transaction-art>.finora-clay,.finora-account-art>.finora-clay{width:38px;height:38px}
+.finora-brand-mark{display:grid;place-items:center;width:100%;height:100%;min-width:0;min-height:0;padding:4px;background:#fff;border-radius:9px;box-shadow:0 1px 2px #0002;overflow:hidden}
+.finora-brand-mark img{display:block;object-fit:contain;width:100%;height:100%;max-width:100%;max-height:100%;pointer-events:none}
+.finora-transaction-art>.finora-brand-mark,.finora-account-art>.finora-brand-mark{width:100%;height:100%;border-radius:12px;padding:5px}
+.finora-art-badge{position:absolute;right:-3px;bottom:-3px;width:29px;height:18px;background:var(--card,#fff);border:1px solid var(--line,#ddd);border-radius:6px;z-index:1;display:grid;place-items:center;box-shadow:0 1px 3px #0002}
+.finora-art-badge .finora-brand-mark{padding:2px;border-radius:4px;box-shadow:none}
+.finora-transaction-art.institution-primary .finora-art-badge{width:20px;height:20px;border-radius:7px}
+.finora-art-badge .finora-clay{width:18px;height:18px}
+.finora-transaction-art:has(.finora-art-badge:empty) .finora-art-badge{display:none}
+.tx-name>.finora-transaction-art{margin-right:3px}
+.tx-name>div{min-width:0}
+.tx-mobile-row>.finora-tx-mobile-name{display:flex;align-items:center;gap:10px;min-width:0}
+.finora-tx-mobile-copy{min-width:0;flex:1}
+.finora-tx-mobile-name>.finora-transaction-art{width:38px;height:38px}
+.finora-tx-mobile-name .finora-transaction-art>.finora-clay{width:33px;height:33px}
+.finora-tx-mobile-name .finora-art-badge{width:25px;height:16px}
+.finora-tx-mobile-name .institution-primary .finora-art-badge{width:18px;height:18px}
+.finora-account-art{width:42px;height:42px}
+.wallet-brand>.finora-account-art{width:54px;height:43px;background:#ffffffd9;border-color:#ffffff62;border-radius:12px}
+.wallet-brand>.finora-account-art>.finora-brand-mark{padding:5px}
+@media(max-width:360px){.tx-mobile-row>.finora-tx-mobile-name{gap:7px}.finora-tx-mobile-name>.finora-transaction-art{width:34px;height:34px}.finora-tx-mobile-name .finora-transaction-art>.finora-clay{width:30px;height:30px}}

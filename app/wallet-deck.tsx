@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import {useMobile} from './use-mobile';
+import {AccountArt} from './transaction-art';
 import {Layers,Wallet,Nfc,Landmark,Smartphone,Banknote} from 'lucide-react';
 import type {ReactNode,PointerEvent} from 'react';
 type Account={id:string;name:string;type:string;initial:number;color:string};
@@ -13,7 +14,6 @@ function watchShimmer(el:HTMLElement){
  return()=>shimmerObserver?.unobserve(el);
 }
 function WalletCard({a,money,balance,actions}:{a:Account;money:(n:number)=>string;balance:(a:Account)=>number;actions:(a:Account)=>ReactNode}){
- const Icon=a.type==='Bank'?Landmark:a.type==='E-wallet'?Smartphone:Banknote;
  const element=useRef<HTMLElement|null>(null),bounds=useRef<DOMRect|null>(null),frame=useRef(0),touching=useRef(false),motionAllowed=useRef(true);
  useEffect(()=>{
   const el=element.current;if(!el)return;
@@ -33,7 +33,7 @@ function WalletCard({a,money,balance,actions}:{a:Account;money:(n:number)=>strin
   if(frame.current)cancelAnimationFrame(frame.current);
   frame.current=requestAnimationFrame(()=>{const el=element.current;if(!el)return;el.style.setProperty('--tilt-x',(-y*5).toFixed(2)+'deg');el.style.setProperty('--tilt-y',(x*6).toFixed(2)+'deg');el.dataset.tilting='true';frame.current=0});
  }
- return <article ref={element} className={'wallet-card wallet-'+theme(a)} onPointerEnter={e=>{if(e.pointerType==='mouse')prime(e)}} onPointerDown={prime} onPointerMove={tilt} onPointerLeave={reset} onPointerUp={reset} onPointerCancel={reset}><div className="wallet-sheen" aria-hidden="true"/><div className="wallet-top"><div className="wallet-brand"><Icon size={21}/><div><strong>{a.name}</strong><small>{a.type}</small></div></div>{actions(a)}</div><div className="wallet-chip-row">{a.type==='Bank'?<span className="wallet-chip"/>:<Wallet size={27}/>}<Nfc size={23}/></div><div className="wallet-bottom"><div><small>Saldo tersedia</small><h2>{money(balance(a))}</h2><small>Saldo sebelum transaksi {money(a.initial)}</small></div><img src="/brand/logo-192.png" alt="" width={32} height={32}/></div></article>
+ return <article ref={element} className={'wallet-card wallet-'+theme(a)} onPointerEnter={e=>{if(e.pointerType==='mouse')prime(e)}} onPointerDown={prime} onPointerMove={tilt} onPointerLeave={reset} onPointerUp={reset} onPointerCancel={reset}><div className="wallet-sheen" aria-hidden="true"/><div className="wallet-top"><div className="wallet-brand"><AccountArt account={a}/><div><strong>{a.name}</strong><small>{a.type}</small></div></div>{actions(a)}</div><div className="wallet-chip-row">{a.type==='Bank'?<span className="wallet-chip"/>:<Wallet size={27}/>}<Nfc size={23}/></div><div className="wallet-bottom"><div><small>Saldo tersedia</small><h2>{money(balance(a))}</h2><small>Saldo sebelum transaksi {money(a.initial)}</small></div><img src="/brand/logo-192.png" alt="" width={32} height={32}/></div></article>
 }
 export default function WalletDeck({accounts,money,balance,actions}:{accounts:Account[];money:(n:number)=>string;balance:(a:Account)=>number;actions:(a:Account)=>ReactNode}){
  const mobile=useMobile();

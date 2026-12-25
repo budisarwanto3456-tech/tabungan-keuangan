@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {institutionBrand,transactionArt} from '../lib/institution-brand.ts';
+for(const [name,type,id] of [['Bank BRI','Bank','bri'],['BRImo','Bank','bri'],['blu by BCA Digital','Bank','blu'],['myBCA','Bank','bca'],['Bank Jago','Bank','jago'],['Saldo SHOPEE','E-wallet','shopeepay'],['GO PAY','E-wallet','gopay'],['DANA','E-wallet','dana'],['OVO','E-wallet','ovo'],['Bank Mandiri','Bank','mandiri']])assert.equal(institutionBrand({name,type})?.id,id);
+assert.equal(institutionBrand({name:'Dana darurat',type:'Cash'}),undefined);
+assert.equal(institutionBrand({name:'BRI BCA',type:'Bank'}),undefined);
+assert.equal(institutionBrand({name:'Bank tidak dikenal',type:'Bank'}),undefined);
+assert.equal(transactionArt('expense','Makanan & Minuman'),'food');
+assert.equal(transactionArt('transfer','Belanja'),'transfer');
+assert.equal(transactionArt('income','Gaji'),'income');
+console.log('Institution and transaction art tests passed.');
