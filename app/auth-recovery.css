@@ -74,14 +74,15 @@
 @media(prefers-reduced-motion:reduce){.auth-otp-cells>span,.auth-otp-cells>span .auth-otp-digit,.auth-otp-field:focus-within .auth-otp-cells>span.active,.auth-screen.login-screen .auth-art .auth-illustration{animation:none!important;transition:none!important}}
 
 
-/* Center secondary authentication steps on phones; preserve normal login and onboarding. */
+/* Keep the same large artwork as login, centering artwork and recovery form together. */
 @media (max-width:760px) {
   .auth-screen.login-screen:not(.auth-stage-credentials) {
     position:relative;
     box-sizing:border-box;
     justify-content:center;
-    gap:12px;
-    padding:calc(54px + env(safe-area-inset-top,0px)) 16px calc(20px + env(safe-area-inset-bottom,0px));
+    justify-content:safe center;
+    gap:8px;
+    padding:calc(54px + env(safe-area-inset-top,0px)) 16px calc(24px + env(safe-area-inset-bottom,0px));
   }
   .auth-screen.login-screen:not(.auth-stage-credentials) .auth-art {
     position:static;
@@ -92,10 +93,11 @@
     overflow:visible;
   }
   .auth-screen.login-screen:not(.auth-stage-credentials) .auth-art .auth-illustration {
+    display:block;
     position:static;
     inset:auto;
     transform:none;
-    width:clamp(80px,19vh,146px);
+    width:min(85%,310px);
     height:auto;
     max-width:100%;
     animation:none;
@@ -112,12 +114,4 @@
   .auth-screen.login-screen:not(.auth-stage-credentials) .auth-recovery {
     gap:10px;
   }
-}
-@media (max-width:760px) and (max-height:640px) {
-  .auth-screen.login-screen:not(.auth-stage-credentials) .auth-art .auth-illustration {display:none}
-  .auth-screen.login-screen:not(.auth-stage-credentials) {gap:0}
-}
-@media (max-width:760px) and (max-height:780px) {
-  .auth-screen.login-screen.auth-reset-password .auth-art .auth-illustration {display:none}
-  .auth-screen.login-screen.auth-reset-password {gap:0}
 }
