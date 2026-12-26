@@ -18,7 +18,7 @@ export default function AuthScreen(p:Props){
  const [index,setIndex]=useState(0),[visible,setVisible]=useState(false);const start=useRef(0);
  useEffect(()=>{if(p.onboard)return;setIndex(0);if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;const timer=setInterval(()=>{if(document.hidden||document.activeElement?.matches('input,textarea,select'))return;setIndex(i=>(i+1)%slides.length)},4300);return()=>clearInterval(timer)},[p.onboard]);
  const slide=slides[index];
- return <div className={'auth-screen '+(p.onboard?'onboarding':'login-screen')}>
+ return <div className={'auth-screen '+(p.onboard?'onboarding':'login-screen auth-stage-'+p.stage+(p.stage==='otp'&&p.challenge?.purpose==='reset'?' auth-reset-password':''))}>
  <div className="auth-art" onTouchStart={e=>{start.current=e.touches[0].clientX}} onTouchEnd={e=>{if(!p.onboard)return;const diff=e.changedTouches[0].clientX-start.current;if(Math.abs(diff)>40)setIndex(i=>Math.max(0,Math.min(slides.length-1,i+(diff<0?1:-1))))}}>
  {p.onboard&&<button type="button" className="auth-skip" onClick={p.finish} style={{position:'absolute',top:'calc(12px + env(safe-area-inset-top))',left:17,zIndex:2,border:0,borderRadius:12,padding:'10px 15px',background:'#f1f5e9',color:'#435d18',fontWeight:650}}>Lewati</button>}
  <div className="auth-brand" style={p.onboard?{left:'auto',right:17,top:'calc(12px + env(safe-area-inset-top))'}:undefined}><img src="/brand/logo-192.png" alt="" width={39} height={39}/><strong>finora<span>.</span></strong></div>
@@ -37,9 +37,8 @@ export default function AuthScreen(p:Props){
  <button className="auth-primary" type="submit" disabled={p.busy||!p.configured}>{p.busy?<><MoneyLoader small label="Menyiapkan akun"/> Mohon tunggu…</>:<>{p.register?'Daftar':'Masuk'}<ArrowRight size={19}/></>}</button>
  </form>
  <LoginMethods disabled={p.busy||!p.configured} register={p.register}/>
- <button className="auth-link" onClick={()=>{p.setRegister(!p.register);setVisible(false)}}>{p.register?'Sudah punya akun? Masuk':'Belum punya akun? Daftar'}</button>
- <button className="auth-link auth-replay" onClick={()=>{setIndex(0);p.replay()}}>Kenali Finora</button>
- <a className="auth-link" href="/landing" style={{display:"block",textAlign:"center",textDecoration:"none"}}>Tentang Finora</a>
+ <footer className="auth-footer"><button className="auth-link auth-switch" onClick={()=>{p.setRegister(!p.register);setVisible(false)}}>{p.register?'Sudah punya akun? Masuk':'Belum punya akun? Daftar'}</button>
+ <div className="auth-footer-links"><button className="auth-link auth-replay" onClick={()=>{setIndex(0);p.replay()}}>Kenali Finora</button><span aria-hidden="true">·</span><a className="auth-link auth-about" href="/landing">Tentang Finora</a></div></footer>
  </>}</div></section></div>
 }
 
@@ -68,7 +67,7 @@ function RecoveryScreen({p}:{p:Props}){
  <label htmlFor="finora-otp">Kode OTP</label>
  <div className="auth-otp-field" onClick={()=>inputRef.current?.focus()}>
  <input id="finora-otp" ref={inputRef} type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={e=>{setCode(e.target.value.replace(/[^0-9]/g,'').slice(0,6));setLocalError('')}} aria-label="Kode OTP 6 digit"/>
- <div className="auth-otp-cells" aria-hidden="true">{Array.from({length:6},(_,i)=><span key={i} className={i===code.length?'active':code[i]?'filled':''}>{code[i]||'·'}</span>)}</div></div>
+ <div className="auth-otp-cells" aria-hidden="true">{Array.from({length:6},(_,i)=><span key={i} className={i===code.length?'active':code[i]?'filled':''}><span className="auth-otp-digit" key={code[i]||'empty'}>{code[i]||'·'}</span></span>)}</div></div>
  {reset&&<><label>Kata sandi baru<div className="password-field"><input type={show?'text':'password'} autoComplete="new-password" minLength={12} maxLength={128} value={next} onChange={e=>setNext(e.target.value)} required placeholder="Minimal 12 karakter"/><button type="button" aria-label={show?'Sembunyikan kata sandi':'Tampilkan kata sandi'} onClick={()=>setShow(v=>!v)}>{show?<EyeOff size={19}/>:<Eye size={19}/>}</button></div></label><label>Konfirmasi kata sandi<input type={show?'text':'password'} autoComplete="new-password" minLength={12} maxLength={128} required placeholder="Ulangi kata sandi baru" value={confirmation} onChange={e=>setConfirmation(e.target.value)}/></label></>}
  {message&&<p className="auth-message" role="alert">{message}</p>}
  {expired&&<p className="auth-message" role="status">Kode sudah kedaluwarsa. Kembali dan minta kode baru.</p>}

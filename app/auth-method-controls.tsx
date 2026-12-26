@@ -30,12 +30,12 @@ export function LoginMethods({disabled,register}:{disabled:boolean;register:bool
  const login=async(method:Provider|'passkey')=>{if(busy)return;setBusy(true);setMessage('');
   try{if(method==='passkey'){const {options}=await request({action:'login-options'});const response=await startAuthentication({optionsJSON:options});await request({action:'login-verify',response});window.location.assign('/?authResult=signedin')}
   else{const result=await request({action:'oauth-login',provider:method});redirect(result.url,method)}}catch(e){setMessage(errorText(e));setBusy(false)}};
- return <div style={{display:'grid',gap:8,marginTop:14}}>
-  <p style={{textAlign:'center',fontSize:12,color:'#677062',margin:0}}>{register?'Atau daftar dengan':'Atau masuk dengan'}</p>
+ return <div className="auth-social">
+  <p className="auth-social-caption">{register?'Atau daftar dengan':'Atau masuk dengan'}</p>
   {!register&&passkeyEnabled&&status.passkey&&supported&&<button type="button" className="auth-demo" style={{display:'flex',alignItems:'center',justifyContent:'center',gap:9}} disabled={disabled||busy||loading} onClick={()=>void login('passkey')}><Fingerprint size={21}/> Face ID / sidik jari</button>}
-  <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>{(['google','github'] as const).map(provider=><button key={provider} type="button" className="auth-demo" style={{display:'flex',alignItems:'center',justifyContent:'center',gap:8}} disabled={disabled||busy||loading||!status[provider]} onClick={()=>void login(provider)}><ProviderIcon provider={provider}/>{labels[provider]}</button>)}</div>
+  <div className="auth-social-grid">{(['google','github'] as const).map(provider=><button key={provider} type="button" className="auth-demo" style={{display:'flex',alignItems:'center',justifyContent:'center',gap:8}} disabled={disabled||busy||loading||!status[provider]} onClick={()=>void login(provider)}><ProviderIcon provider={provider}/>{labels[provider]}</button>)}</div>
   {message&&<p className="auth-message" role="alert">{message}</p>}
-  {!loading&&(!status.google||!status.github)&&<p style={{fontSize:11,color:'#677062',textAlign:'center',margin:0}}>Login sosial yang belum tersedia dapat diganti dengan email dan kata sandi.</p>}
+  {!loading&&(!status.google||!status.github)&&<p className="auth-social-status">Login sosial yang belum tersedia dapat diganti dengan email dan kata sandi.</p>}
   
  </div>
 }
