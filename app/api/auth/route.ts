@@ -18,7 +18,7 @@ export async function POST(req:NextRequest){
  if(!process.env.DATABASE_URL)return json({error:'Layanan akun belum tersedia.'},503);
  const pool=db();try{
  const raw=await req.text();if(raw.length>8192)return json({error:'Permintaan terlalu besar'},413);let body:any;try{body=JSON.parse(raw)}catch{return json({error:'Data tidak valid'},400)}if(!body||typeof body!=='object'||Array.isArray(body))return json({error:'Data tidak valid'},400);const action=body.action;
- if(action==='logout'){const t=req.cookies.get('finora_session')?.value;if(t)await pool.query('DELETE FROM finora_sessions WHERE token_hash=$1',[digest(t)]);const res=json({ok:true});sessionCookie(res,'',true);return res}
+ if(action==='logout'){const t=req.cookies.get('finora_session')?.value;if(t){const hash=digest(t);if(typeof body.pushEndpoint==='string'&&body.pushEndpoint.length<=2048){await pool.query('DELETE FROM finora_notification_devices d USING finora_sessions s WHERE d.endpoint_hash=$1 AND d.user_id=s.user_id AND s.token_hash=$2',[digest(body.pushEndpoint),hash]);}await pool.query('DELETE FROM finora_sessions WHERE token_hash=$1',[hash]);}const res=json({ok:true});sessionCookie(res,'',true);return res}
  if(['forgot','resend-otp','confirm-otp'].includes(action)){
   if(req.headers.get('origin')!==req.nextUrl.origin)return json({error:'Asal permintaan tidak valid'},403);
   if(action==='forgot')return await recoverOtp(pool,req,body.email);
@@ -55,3 +55,4 @@ export async function POST(req:NextRequest){
  return pending?await issueOtp(pool,req,'verify',email,pending.id,pending.hash):json({error:'Tidak dapat masuk.'},503);
  }catch{return json({error:'Tidak dapat masuk saat ini. Coba lagi nanti.'},503)}finally{await pool.end()}
 }
+
