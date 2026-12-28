@@ -1,6 +1,6 @@
 'use client';
-import {useEffect,useState} from 'react';
-import {Fingerprint,Github,ShieldCheck,KeyRound,Trash2} from 'lucide-react';
+import {useEffect,useState,useRef,type ReactNode} from 'react';
+import {Fingerprint,Github,ShieldCheck,KeyRound,Trash2,X,ArrowRight} from 'lucide-react';
 import {browserSupportsWebAuthn,startAuthentication,startRegistration} from '@simplewebauthn/browser';
 type Provider='google'|'github';
 type Status={passkey:boolean;google:boolean;github:boolean;passkeys:{id:string;createdAt:string;lastUsedAt:string|null}[];identities:{provider:Provider;label:string;createdAt:string}[]};
@@ -23,18 +23,36 @@ function redirect(url:string,provider:Provider){
  const target=new URL(url);if(target.protocol!=='https:'||target.hostname!==(provider==='google'?'accounts.google.com':'github.com'))throw Error('Tujuan autentikasi tidak valid.');
  window.location.assign(target.href);
 }
+/** Native modal preserves keyboard focus and blocks interaction with the page.
+ * The actual biometric challenge always runs through the OS/browser WebAuthn UI. */
+function PasskeyDialog({title,description,busy,onClose,children}:{title:string;description:string;busy:boolean;onClose:()=>void;children:ReactNode}){
+ const ref=useRef<HTMLDialogElement>(null);
+ useEffect(()=>{const dialog=ref.current;if(!dialog)return;dialog.showModal();return()=>{if(dialog.open)dialog.close()}},[]);
+ return <dialog ref={ref} className="finora-passkey-dialog" aria-label={title} onCancel={e=>{e.preventDefault();if(!busy)onClose()}} onClick={e=>{if(e.target===e.currentTarget&&!busy)onClose()}}>
+  <div className="finora-passkey-sheet">
+   <button type="button" className="passkey-close" aria-label="Tutup passkey" disabled={busy} onClick={onClose}><X size={19}/></button>
+   <div className={'passkey-emblem'+(busy?' is-verifying':'')} aria-hidden="true"><Fingerprint size={49} strokeWidth={1.45}/></div>
+   <h2>{title}</h2><p>{description}</p>{children}
+  </div>
+ </dialog>
+}
 export function LoginMethods({disabled,register}:{disabled:boolean;register:boolean}){
- const {status,loading,supported}=useMethods(),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+ const {status,loading,supported}=useMethods(),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[passkeyOpen,setPasskeyOpen]=useState(false);
  const [passkeyEnabled,setPasskeyEnabled]=useState(false);
  useEffect(()=>{try{setPasskeyEnabled(localStorage.getItem('finora-passkey-enabled')==='1')}catch{}},[]);
  const login=async(method:Provider|'passkey')=>{if(busy)return;setBusy(true);setMessage('');
   try{if(method==='passkey'){const {options}=await request({action:'login-options'});const response=await startAuthentication({optionsJSON:options});await request({action:'login-verify',response});window.location.assign('/?authResult=signedin')}
   else{const result=await request({action:'oauth-login',provider:method});redirect(result.url,method)}}catch(e){setMessage(errorText(e));setBusy(false)}};
  return <div className="auth-social">
+  {!register&&passkeyEnabled&&status.passkey&&supported&&<button type="button" className="auth-demo passkey-entry" disabled={disabled||busy||loading} onClick={()=>{setMessage('');setPasskeyOpen(true)}}><Fingerprint size={23}/><span>Masuk dengan passkey<small>Face ID · Sidik jari</small></span><ArrowRight size={17}/></button>}
+  {!register&&passkeyOpen&&<PasskeyDialog title="Masuk dengan passkey" description="Gunakan sidik jari, Face ID, atau PIN perangkat untuk masuk dengan aman." busy={busy} onClose={()=>{setMessage('');setPasskeyOpen(false)}}>
+   {message&&<p className="passkey-error" role="alert">{message}</p>}
+   <button type="button" className="passkey-primary" disabled={busy||disabled} onClick={()=>void login('passkey')}>{busy?'Menunggu verifikasi perangkat…':'Lanjutkan verifikasi'}</button>
+   <button type="button" className="passkey-secondary" disabled={busy} onClick={()=>{setMessage('');setPasskeyOpen(false)}}>Kembali</button>
+  </PasskeyDialog>}
   <p className="auth-social-caption">{register?'Atau daftar dengan':'Atau masuk dengan'}</p>
-  {!register&&passkeyEnabled&&status.passkey&&supported&&<button type="button" className="auth-demo" style={{display:'flex',alignItems:'center',justifyContent:'center',gap:9}} disabled={disabled||busy||loading} onClick={()=>void login('passkey')}><Fingerprint size={21}/> Face ID / sidik jari</button>}
   <div className="auth-social-grid">{(['google','github'] as const).map(provider=><button key={provider} type="button" className="auth-demo" style={{display:'flex',alignItems:'center',justifyContent:'center',gap:8}} disabled={disabled||busy||loading||!status[provider]} onClick={()=>void login(provider)}><ProviderIcon provider={provider}/>{labels[provider]}</button>)}</div>
-  {message&&<p className="auth-message" role="alert">{message}</p>}
+  {message&&!passkeyOpen&&<p className="auth-message" role="alert">{message}</p>}
   {!loading&&(!status.google||!status.github)&&<p className="auth-social-status">Login sosial yang belum tersedia dapat diganti dengan email dan kata sandi.</p>}
   
  </div>
@@ -52,18 +70,24 @@ export function AccountMethods({needsPassword=false}:{needsPassword?:boolean}){
    else{await request({action:action.kind,id:action.id,provider:action.provider,currentPassword});if(action.kind==='remove-passkey'){try{localStorage.removeItem('finora-passkey-enabled')}catch{}};setMessage('Metode login dihapus; sesi perangkat lain berakhir.')}
    await refresh();setAction(null);
   }catch(e){setMessage(errorText(e))}finally{setBusy(false)}};
- return <section className="card account-panel">
-  <h3>Metode masuk</h3>
+ const passkeyAction=action?.kind==='register'||action?.kind==='remove-passkey';
+ const cancel=()=>{setAction(null);setPassword('');setMessage('')};
+ const confirmForm=action&&<form className="passkey-confirm-form" onSubmit={submit}>
+   <label>Kata sandi Finora saat ini<input required minLength={12} maxLength={128} type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
+   <button className="btn primary" type="submit" disabled={busy}>{busy?'Memproses…':'Konfirmasi'}</button><button className="btn" type="button" disabled={busy} onClick={cancel}>Batal</button>
+  </form>;
+ return <><section className="card account-panel">
+  <h3>Passkey & biometrik</h3>
   {needsPassword&&<p className="note">Buat kata sandi Finora di bagian Keamanan terlebih dahulu untuk mengaktifkan passkey atau mengubah metode masuk.</p>}
-  <p className="note">Gunakan passkey (Face ID, sidik jari atau PIN perangkat) atau hubungkan akun Google/GitHub. Kata sandi tetap menjadi pilihan pemulihan.</p>
+  <p className="note">Masuk dengan Face ID, sidik jari atau PIN perangkat. Kata sandi tetap menjadi pilihan pemulihan.</p>
   <button className="account-menu-row" disabled={needsPassword||loading||busy||!supported||!status.passkey} onClick={()=>open({kind:'register'})}><span className="account-row-icon"><Fingerprint size={20}/></span><span><strong>Tambahkan passkey</strong><small>{status.passkey?(supported?'Verifikasi biometrik perangkat':'Browser tidak mendukung passkey'):'Belum tersedia'}</small></span><KeyRound size={17}/></button>
   {status.passkeys.map((key,i)=><button className="account-menu-row" key={key.id} disabled={needsPassword||busy} onClick={()=>open({kind:'remove-passkey',id:key.id})}><span className="account-row-icon"><ShieldCheck size={18}/></span><span><strong>Passkey {i+1}</strong><small>Dibuat {new Date(key.createdAt).toLocaleDateString('id-ID')}</small></span><Trash2 size={17}/></button>)}
+  {passkeyAction&&<PasskeyDialog title={action?.kind==='register'?'Tambahkan passkey':'Hapus passkey'} description={action?.kind==='register'?'Konfirmasi kata sandi Finora, lalu verifikasi melalui perangkatmu.':'Konfirmasi penghapusan passkey dan akhiri sesi perangkat lain.'} busy={busy} onClose={cancel}>{message&&<p className="passkey-error" role="alert">{message}</p>}{confirmForm}</PasskeyDialog>}
+ </section><section className="card account-panel">
+  <h3>Login sosial</h3>
   {(['google','github'] as const).map(provider=>{const identity=status.identities.find(x=>x.provider===provider);return <button key={provider} className="account-menu-row" disabled={needsPassword||loading||busy||(!identity&&!status[provider])} onClick={()=>open({kind:identity?'remove-oauth':'link',provider})}><span className="account-row-icon"><ProviderIcon provider={provider}/></span><span><strong>{labels[provider]}</strong><small>{identity?'Terhubung: '+identity.label:status[provider]?'Hubungkan akun':'Belum dikonfigurasi'}</small></span>{identity?<Trash2 size={17}/>:<KeyRound size={17}/>}</button>})}
-  {action&&<form onSubmit={submit} style={{display:'grid',gap:10,marginTop:12}}>
-   <p className="note">{action.kind==='register'?'Konfirmasi untuk menambahkan passkey.':action.kind==='link'?'Konfirmasi untuk menghubungkan akun '+labels[action.provider!]+'.':'Konfirmasi penghapusan metode login dan akhiri sesi perangkat lain.'}</p>
-   <label>Kata sandi Finora saat ini<input required minLength={12} maxLength={128} type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
-   <button className="btn primary" type="submit" disabled={busy}>{busy?'Memproses…':'Konfirmasi'}</button><button className="btn" type="button" disabled={busy} onClick={()=>{setAction(null);setPassword('')}}>Batal</button>
-  </form>}
-  {message&&<p className="note" role="status">{message}</p>}
- </section>
+  {action&&!passkeyAction&&<><p className="note">{action.kind==='link'?'Konfirmasi untuk menghubungkan akun '+labels[action.provider!]+'.':'Konfirmasi penghapusan metode login dan akhiri sesi perangkat lain.'}</p>{confirmForm}</>}
+  {message&&!passkeyAction&&<p className="note" role="status">{message}</p>}
+ </section></>
 }
+
