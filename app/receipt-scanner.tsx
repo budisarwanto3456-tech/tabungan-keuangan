@@ -5,14 +5,18 @@ import type {Worker} from 'tesseract.js';
 import {parseReceipt,automaticReceipt,reviewableReceipt,resolveReceipt,receiptAccounts,type ResolvedReceipt} from '../lib/receipt';
 type Props={onRecord:(d:ResolvedReceipt,account:string,to?:string)=>string|null;accounts:{id:string;name:string;type:string}[];today:string};
 const timeout=<T,>(p:Promise<T>,ms:number)=>new Promise<T>((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('timeout')),ms);p.then(v=>{clearTimeout(timer);resolve(v)},e=>{clearTimeout(timer);reject(e)})});
-async function prepare(file:File,contrast=false,rotation=0):Promise<Blob>{
+async function decode(file:File):Promise<HTMLImageElement>{
  const url=URL.createObjectURL(file);
  try{
   const img=new Image();await timeout(new Promise<void>((res,rej)=>{img.onload=()=>res();img.onerror=()=>rej(Error('decode'));img.src=url}),10000);
+  return img;
+ }finally{URL.revokeObjectURL(url)}
+}
+function prepare(img:HTMLImageElement,contrast=false,rotation=0):HTMLCanvasElement{
   let sx=0,sy=0,sw=img.naturalWidth,sh=img.naturalHeight;
   if(contrast){
    // Locate neutral paper against colored backgrounds on a small sample, with padding.
-   const sample=document.createElement('canvas');sample.width=180;sample.height=Math.max(1,Math.round(180*sh/sw));const g=sample.getContext('2d',{willReadFrequently:true});
+   const sample=document.createElement('canvas');const ratio=180/Math.max(sw,sh);sample.width=Math.max(1,Math.round(sw*ratio));sample.height=Math.max(1,Math.round(sh*ratio));const g=sample.getContext('2d',{willReadFrequently:true});
    if(g){g.drawImage(img,0,0,sample.width,sample.height);const pixels=g.getImageData(0,0,sample.width,sample.height).data,rows=new Uint16Array(sample.height),cols=new Uint16Array(sample.width);
     for(let y=0;y<sample.height;y++)for(let x=0;x<sample.width;x++){const i=(y*sample.width+x)*4,r=pixels[i],g=pixels[i+1],b=pixels[i+2];if(Math.max(r,g,b)-Math.min(r,g,b)<24&&(r+g+b)/3>110){rows[y]++;cols[x]++}}
     const ys=Array.from(rows).map((v,i)=>v>sample.width*.35?i:-1).filter(i=>i>=0),xs=Array.from(cols).map((v,i)=>v>sample.height*.35?i:-1).filter(i=>i>=0);
@@ -21,60 +25,68 @@ async function prepare(file:File,contrast=false,rotation=0):Promise<Blob>{
     }
    }
   }
-  const scale=Math.min(2.5,2400/Math.max(sw,sh),Math.sqrt(3600000/(sw*sh)));
+  const scale=Math.min(2, (contrast?2400:1800)/Math.max(sw,sh),Math.sqrt((contrast?3200000:1800000)/(sw*sh)));
   const c=document.createElement('canvas');const width=Math.max(1,Math.round(sw*scale)),height=Math.max(1,Math.round(sh*scale));c.width=rotation%180?height:width;c.height=rotation%180?width:height;
   const ctx=c.getContext('2d');if(!ctx)throw Error('canvas');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
   if(contrast)ctx.filter='grayscale(1) contrast(1.4)';ctx.translate(c.width/2,c.height/2);ctx.rotate(rotation*Math.PI/180);ctx.drawImage(img,sx,sy,sw,sh,-width/2,-height/2,width,height);
-  return await new Promise<Blob>((res,rej)=>c.toBlob(b=>b?res(b):rej(Error('encode')),'image/png'));
- }finally{URL.revokeObjectURL(url)}
+  return c;
 }
 export default function ReceiptScanner({onRecord,accounts,today}:Props){
  const [text,setText]=useState(''),[busy,setBusy]=useState(false),[stage,setStage]=useState(''),[progress,setProgress]=useState(0),[error,setError]=useState(''),[preview,setPreview]=useState(''),[filename,setFilename]=useState(''),[confidence,setConfidence]=useState(0),[direction,setDirection]=useState<''|'income'|'expense'>(''),[account,setAccount]=useState(''),[target,setTarget]=useState(''),[scanTime,setScanTime]=useState('00:00:00'),[autoFailed,setAutoFailed]=useState(false);
+ const logger=useRef<(m:{status:string;progress:number})=>void>(()=>{});
  const active=useRef(true),worker=useRef<Worker|null>(null),lock=useRef(false),postLock=useRef(false),autoAttempt=useRef(false),lastFile=useRef<File|null>(null),previewRef=useRef('');
- useEffect(()=>{active.current=true;return()=>{active.current=false;void worker.current?.terminate().catch(()=>{});if(previewRef.current)URL.revokeObjectURL(previewRef.current)}},[]);
+ useEffect(()=>{active.current=true;return()=>{active.current=false;void worker.current?.terminate().catch(()=>{});worker.current=null;logger.current=()=>{};if(previewRef.current)URL.revokeObjectURL(previewRef.current)}},[]);
  async function scan(file?:File){
   if(!file||lock.current)return;
   setError('');setText('');setConfidence(0);setDirection('');setAccount('');setTarget('');setScanTime(new Date().toLocaleTimeString('en-GB',{hour12:false}));setProgress(0);postLock.current=false;autoAttempt.current=false;setAutoFailed(false);
   if(!(['image/jpeg','image/png','image/webp','image/heic','image/heif'].includes(file.type)||(!file.type&&/\.(jpg|jpeg|png|webp|heic|heif)$/i.test(file.name)))||file.size>20*1024*1024){setError('Pilih foto JPG, PNG, WebP atau HEIC yang tidak melebihi 20 MB.');return}
   lastFile.current=file;setFilename(file.name);if(previewRef.current)URL.revokeObjectURL(previewRef.current);previewRef.current=URL.createObjectURL(file);setPreview(previewRef.current);
   lock.current=true;setBusy(true);setStage('Menyiapkan foto');setProgress(4);
-  let w:Worker|null=null;let pass=0;let expired=false;
+  let w:Worker|null=worker.current;let pass=0;let expired=false;
   const update=(n:number,label:string)=>{if(active.current&&!expired){setProgress(p=>Math.max(p,Math.min(99,Math.round(n))));setStage(label)}};
   try{
-   const image=await prepare(file);update(10,'Memuat mesin OCR');
+   const img=await decode(file);const image=prepare(img);if(!active.current)return;update(10,'Memuat mesin OCR');
    const {createWorker,OEM,PSM}=await import('tesseract.js');const root=location.origin+'/ocr';
-   const creating=createWorker(['ind','eng'],OEM.LSTM_ONLY,{workerPath:root+'/worker.min.js',corePath:root+'/tesseract-core-lstm.wasm.js',langPath:root,workerBlobURL:false,cachePath:'finora-ocr-v2',errorHandler:()=>{},logger:m=>{
+   logger.current=m=>{
     const p=Number.isFinite(m.progress)?m.progress:0;
     if(m.status==='recognizing text')update(pass===0?38+p*32:74+p*23,pass===0?'Membaca dokumen':'Memeriksa ulang teks');
     else if(m.status.includes('language'))update(20+p*10,'Memuat bahasa');
     else if(m.status.includes('initializ'))update(30+p*7,'Menyiapkan pengenalan');
     else update(10+p*10,'Memuat mesin OCR');
-   }});
+   };
+   if(!w){
+   const creating=createWorker(['ind','eng'],OEM.LSTM_ONLY,{workerPath:root+'/worker.min.js',corePath:root+'/tesseract-core-lstm.wasm.js',langPath:root,workerBlobURL:false,cachePath:'finora-ocr-v2',errorHandler:()=>{},logger:m=>logger.current(m)});
    creating.then(created=>{if(expired||!active.current)void created.terminate().catch(()=>{})},()=>{});
-   w=await timeout(creating,45000);worker.current=w;if(!active.current)return;
+   w=await timeout(creating,45000);if(!active.current){void w.terminate().catch(()=>{});return}worker.current=w;
+   }
+   if(!active.current)return;
    await timeout(w.setParameters({tessedit_pageseg_mode:PSM.AUTO}),5000);
-   let result=(await timeout(w.recognize(image),45000)).data;
-   const quality=(d:typeof result)=>{const p=parseReceipt(d.text);return (p.amount?120:0)+(p.date?45:0)+(p.time?15:0)+(p.type?20:0)+(p.source?15:0)+(p.recognized?25:0)+Math.min(p.items.length,4)*8+d.confidence-(p.dateUncertain||p.blocked?150:0)};
-   const usable=(d:typeof result)=>{const p=parseReceipt(d.text);return !!p.amount&&!!p.date&&!!p.time&&p.recognized&&!p.dateUncertain&&!p.timeUncertain&&!!p.type&&(!p.withdrawal||!!p.source)&&d.confidence>=78};
+   const deadline=performance.now()+35000;
+   const remaining=()=>Math.max(1,deadline-performance.now());
+   let result=(await timeout(w.recognize(image),Math.min(22000,remaining()))).data;
+   const quality=(d:typeof result)=>{const p=parseReceipt(d.text);return (p.amount?120:0)+(p.date?45:0)+(p.time?15:0)+(p.type?20:0)+(p.source?15:0)+(p.recognized?25:0)+Math.min(p.items.length,4)*8+d.confidence-(p.dateUncertain||p.timeUncertain||p.blocked?150:0)};
+   const usable=(d:typeof result)=>{const p=parseReceipt(d.text);return !!p.amount&&p.recognized&&!p.blocked&&!p.dateUncertain&&!p.timeUncertain&&(!p.withdrawal||!!p.source)&&d.confidence>=78};
    const candidates=[result];
    if(!usable(result)){
-    const rotations=[0,90,270,180];
+    // Favor automatic orientation for a poor first pass, rather than four
+    // full-resolution rotations. At most two enhanced retries share the OCR deadline.
+    const rotations=img.naturalWidth>img.naturalHeight*1.12?[270,90]:[0];
     for(const rotation of rotations){
-     if(!active.current||expired)break;
+     if(!active.current||expired||remaining()<2500)break;
      pass=1;update(73,rotation?'Memutar dan membaca ulang foto':'Memperjelas teks');
-     try{const enhanced=await prepare(file,true,rotation);await timeout(w.setParameters({tessedit_pageseg_mode:rotation===0?PSM.SINGLE_BLOCK:PSM.AUTO}),5000);
-      const next=(await timeout(w.recognize(enhanced),35000)).data;candidates.push(next);
+     try{const enhanced=prepare(img,true,rotation);await timeout(w.setParameters({tessedit_pageseg_mode:PSM.AUTO}),Math.min(3000,remaining()));
+      const next=(await timeout(w.recognize(enhanced,{rotateAuto:rotation===0}),Math.min(16000,remaining()))).data;candidates.push(next);
       if(quality(next)>quality(result))result=next;
       if(usable(result))break;
-     }catch{break}
+     }catch{expired=true;break}
     }
    }
    // Reject contradictory credible totals rather than silently choosing one.
    const selected=parseReceipt(result.text);
-   if(candidates.some(c=>{const p=parseReceipt(c.text);return c.confidence>=70&&p.recognized&&((p.amount&&selected.amount&&p.amount!==selected.amount)||(p.date&&selected.date&&p.date!==selected.date)||(p.time&&selected.time&&p.time!==selected.time))}))result={...result,confidence:0};
+   if((!usable(result)&&result.confidence<78)||candidates.some(c=>{const p=parseReceipt(c.text);return c.confidence>=70&&p.recognized&&(p.blocked||p.dateUncertain||p.timeUncertain||(p.amount&&selected.amount&&p.amount!==selected.amount)||(p.date&&selected.date&&p.date!==selected.date)||(p.time&&selected.time&&p.time!==selected.time))}))result={...result,confidence:0};
    if(active.current){setText(result.text.trim().slice(0,12000));setConfidence(result.confidence);setProgress(100);setStage('Scan selesai');if(!result.text.trim())setError('Teks belum terbaca. Coba foto lebih tajam atau catat manual.')}
   }catch(e){expired=true;if(active.current){setStage('Scan belum berhasil');setError('Foto belum bisa diproses. Coba ulang dengan koneksi stabil atau foto yang lebih jelas. Kamu tetap bisa mencatat transaksi manual.');}}
-  finally{try{if(w)await timeout(w.terminate(),5000)}catch{}worker.current=null;lock.current=false;if(active.current)setBusy(false)}
+  finally{logger.current=()=>{};if(expired||!active.current){if(worker.current===w)worker.current=null;try{if(w)await timeout(w.terminate(),1000)}catch{}}lock.current=false;if(active.current)setBusy(false)}
  }
  const parsed=parseReceipt(text);const draft=resolveReceipt({...parsed,type:direction||parsed.type},today,scanTime);
  const eligible=!busy&&automaticReceipt(draft,confidence,today);
@@ -123,4 +135,5 @@ export default function ReceiptScanner({onRecord,accounts,today}:Props){
  <div className="scan-privacy"><ShieldCheck size={17}/><span>Foto diproses di perangkat, tidak diunggah. JPG, PNG, WebP, HEIC jika browser mendukung · maks. 20 MB.</span></div>
  </section>
 }
+
 
