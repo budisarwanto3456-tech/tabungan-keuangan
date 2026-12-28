@@ -176,3 +176,54 @@ html[data-finora-theme="liquid-glass"] .finora-landing :is(.fl-security,.fl-over
   html[data-finora-theme="liquid-glass"] .app :is(.btn,.icon-btn,.theme-option):hover:not(:disabled){box-shadow:0 6px 18px #345b4b25,inset 0 1px 1px var(--lg-edge);border-color:var(--lg-outline)}
   html[data-finora-theme="liquid-glass"] .app :is(.btn,.icon-btn):active:not(:disabled){transform:scale(.98)}
 }
+
+/* Glass v2: a continuous backdrop, stronger optically layered edges and a
+   low-cost splash that never stretches the white Classic video. */
+html[data-finora-theme="liquid-glass"]{
+ --lg-backdrop:radial-gradient(ellipse at 0% 2%,#c8f29b 0,transparent 43%),radial-gradient(ellipse at 100% 24%,#b8e0ef 0,transparent 51%),radial-gradient(ellipse at 8% 82%,#d0c4f0 0,transparent 48%),#e6efeb;
+ --lg-paper:linear-gradient(153deg,#ffffffe3 0%,#ffffff9e 42%,#e9f7ee91 80%,#ffffffb5 100%);
+ --lg-panel:linear-gradient(145deg,#ffffffc2,#e8f3eb9c);
+ --lg-dock:linear-gradient(150deg,#ffffffe0,#ffffff96 55%,#e1f3e7c9);
+ --lg-shadow:0 14px 34px #315b4b21,0 3px 8px #345b4b13,inset 0 1px 1px #fff,inset 0 -1px 2px #789e8c29;
+}
+html[data-finora-theme="liquid-glass"] .app.dark{
+ --lg-backdrop:radial-gradient(ellipse at 0 0,#375c3b 0,transparent 50%),radial-gradient(ellipse at 100% 38%,#354763 0,transparent 50%),radial-gradient(ellipse at 0 91%,#423855 0,transparent 48%),#111c23;
+ --lg-paper:linear-gradient(152deg,#4c6656cb,#293d42ba 46%,#31454cbb 82%,#405747c4);
+ --lg-panel:linear-gradient(145deg,#4c6559ca,#26383cc9);
+ --lg-dock:linear-gradient(150deg,#526f60df,#293e45db);
+ --lg-shadow:0 12px 32px #0006,0 3px 8px #0004,inset 0 1px 1px #e2fbed45,inset 0 -1px 2px #0717165e;
+}
+html[data-finora-theme="liquid-glass"] .app:not(.dark),
+html[data-finora-theme="liquid-glass"] .app.dark{background:var(--lg-backdrop);background-size:100% 100%;background-repeat:no-repeat;min-height:100dvh}
+html[data-finora-theme="liquid-glass"] .app:not(.dark) :is(.card:not(.safe-card),.stat:not(.primary-stat),.modal),
+html[data-finora-theme="liquid-glass"] .app.dark :is(.card:not(.safe-card),.stat:not(.primary-stat),.modal){
+ background:var(--lg-paper);border:1px solid var(--lg-edge);box-shadow:var(--lg-shadow);
+}
+html[data-finora-theme="liquid-glass"] .app :is(.item-card,.goal,.event,.report-row,.account-row,.tx-mobile-row,.quick-menu,.privacy-card,.account-menu-row,.account-row-icon,.health-inner,.voice-summary,.scan-result,.scan-amount,.ocr-upload,.ocr-camera){
+ background:var(--lg-panel);border-color:var(--lg-edge);box-shadow:inset 0 1px 0 var(--lg-edge),0 3px 9px #254e3410;
+}
+html[data-finora-theme="liquid-glass"] .app :is(.bottom-nav,.topbar,.sidebar){background:var(--lg-dock);border:1px solid var(--lg-edge);box-shadow:var(--lg-shadow),inset 0 1px 3px var(--lg-edge)}
+html[data-finora-theme="liquid-glass"] .app :is(.mobile-profile,.mobile-back,.icon-btn,.btn:not(.primary),.theme-option){background:var(--lg-panel);border:1px solid var(--lg-edge);box-shadow:0 3px 8px #345b4b1c,inset 0 1px 1px var(--lg-edge)}
+html[data-finora-theme="liquid-glass"] .app :is(.btn.primary,.primary-stat,.safe-card){background:var(--lg-accent);border-color:#efffdabf;box-shadow:0 8px 24px #72a92942,inset 0 2px 3px #ffffffae,inset 0 -2px 2px #447d2050}
+html[data-finora-theme="liquid-glass"] .app .bottom-nav button.active:not(.scan-tab){color:var(--green);border-radius:22px;background:var(--lg-panel);box-shadow:inset 0 1px 2px var(--lg-edge)}
+html[data-finora-theme="liquid-glass"] .app .notification-save-status{color:var(--sub);font-size:12px;margin:10px 0}
+html[data-finora-theme="liquid-glass"] .finora-splash.glass-splash{
+ position:fixed;inset:0;z-index:100;display:grid;place-items:center;overflow:hidden;isolation:isolate;background:var(--lg-backdrop);padding:env(safe-area-inset-top,0px) 20px env(safe-area-inset-bottom,0px);color:var(--lg-ink);
+}
+html[data-finora-theme="liquid-glass"] .glass-splash-brand{display:flex;align-items:center;flex-direction:column;gap:19px;transition:opacity .26s ease,transform .26s ease}
+html[data-finora-theme="liquid-glass"] .glass-splash.splash-leaving .glass-splash-brand{opacity:0;transform:scale(1.035)}
+html[data-finora-theme="liquid-glass"] .glass-splash-emblem{display:grid;place-items:center;width:142px;height:142px;border-radius:42px;background:var(--lg-paper);border:2px solid #ffffffdf;box-shadow:0 20px 54px #345b4b2c,inset 0 2px 4px white,inset 0 -2px 4px #789e8c38;animation:finora-glass-enter .5s ease-out both}
+html[data-finora-theme="liquid-glass"] .glass-splash-emblem img{width:88px;height:88px;object-fit:contain;border-radius:24px;box-shadow:0 10px 28px #20341b30}
+html[data-finora-theme="liquid-glass"] .glass-splash-brand strong{font-size:34px;letter-spacing:-2px;line-height:1;font-weight:850}
+html[data-finora-theme="liquid-glass"] .glass-splash-brand strong span{color:#6a9e1b}
+html[data-finora-theme="liquid-glass"] .glass-splash-progress{height:4px;width:64px;overflow:hidden;border-radius:99px;background:#6c936934;position:relative}
+html[data-finora-theme="liquid-glass"] .glass-splash-progress:before{content:"";position:absolute;width:45%;height:100%;border-radius:99px;left:0;background:#52890c;animation:finora-glass-load 1.4s ease-in-out infinite}
+@keyframes finora-glass-enter{from{transform:translateY(8px) scale(.9);opacity:.3}to{transform:translateY(0) scale(1);opacity:1}}
+@keyframes finora-glass-load{0%,100%{transform:translateX(0)}50%{transform:translateX(120%)}}
+@media(prefers-reduced-motion:reduce){
+ html[data-finora-theme="liquid-glass"] .glass-splash-emblem,html[data-finora-theme="liquid-glass"] .glass-splash-progress:before{animation:none}
+ html[data-finora-theme="liquid-glass"] .glass-splash-brand{transition:none}
+}
+@media(prefers-contrast:more),(prefers-reduced-transparency:reduce){
+ html[data-finora-theme="liquid-glass"] .app:not(.dark),html[data-finora-theme="liquid-glass"] .app.dark{--lg-paper:var(--bg);--lg-panel:var(--bg);--lg-dock:var(--bg);--lg-edge:var(--lg-outline);background:var(--bg)}
+}
