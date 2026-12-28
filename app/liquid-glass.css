@@ -369,3 +369,83 @@ html[data-finora-theme="liquid-glass"] .app .tx-mobile-row>b{min-width:0;overflo
  html[data-finora-theme="liquid-glass"] .app .notification-row>.notification-icon{flex-basis:32px;width:32px;height:32px}
  html[data-finora-theme="liquid-glass"] .app .tx-mobile-row>b{font-size:12px}
 }
+
+/* More visible moving ribbons, with soft edges and no filter on scrolling rows. */
+html[data-finora-theme="liquid-glass"] .app{
+ --lg-wave-a:#81c93e82;--lg-wave-b:#62b9da70;--lg-wave-c:#b199e873;
+}
+html[data-finora-theme="liquid-glass"] .app.dark{
+ --lg-wave-a:#80c95a64;--lg-wave-b:#3c9cac64;--lg-wave-c:#a27bdd60;
+}
+html[data-finora-theme="liquid-glass"] .app::before{
+ background:
+ radial-gradient(ellipse 89% 70% at 18% 86%,transparent 36%,var(--lg-wave-a) 48%,var(--lg-wave-b) 53%,transparent 64%),
+ radial-gradient(ellipse 96% 62% at 89% 13%,transparent 35%,var(--lg-wave-c) 46%,var(--lg-wave-b) 52%,transparent 64%),
+ radial-gradient(ellipse 62% 49% at 14% 8%,var(--lg-wave-a),transparent 77%);
+ animation:finora-aurora-ribbons 14s ease-in-out infinite;
+}
+@keyframes finora-aurora-ribbons{
+ 0%,100%{transform:translate(-7%,-5%) rotate(-13deg) scale(1.24);opacity:.82}
+ 25%{transform:translate(8%,-1%) rotate(9deg) scale(1.16);opacity:1}
+ 50%{transform:translate(4%,8%) rotate(18deg) scale(1.25);opacity:.88}
+ 75%{transform:translate(-8%,4%) rotate(-4deg) scale(1.19);opacity:1}
+}
+@media(prefers-reduced-motion:reduce){
+ html[data-finora-theme="liquid-glass"] .app::before{animation:none;transform:none;opacity:.65}
+}
+/* Single circular profile button, no square border behind the avatar. */
+html[data-finora-theme="liquid-glass"] .app .mobile-profile{
+ width:42px;height:42px;border-radius:50%;padding:0;border:1px solid var(--lg-edge);
+ background:var(--lg-panel);box-shadow:0 3px 8px #345b4b1c,inset 0 1px 1px var(--lg-edge);overflow:visible;
+}
+html[data-finora-theme="liquid-glass"] .app .mobile-profile>span{
+ width:36px;height:36px;border-radius:50%;border:0;background:var(--green2);color:var(--green);
+}
+/* The Classic launch motion retains its original neutral canvas in both themes. */
+html[data-finora-theme="liquid-glass"] .finora-splash.splash-motion{background:#fdfdfd;color:#26351a}
+
+/* Dedicated passkey entry and native dialog, shared across both themes. */
+.auth-screen .auth-demo.passkey-entry{
+ display:flex;align-items:center;justify-content:center;gap:10px;
+ text-align:left;min-height:51px;padding:8px 12px;border-radius:15px;
+}
+.auth-screen .passkey-entry>svg{flex:none;color:#527d1c}
+.auth-screen .passkey-entry>span{flex:1;min-width:0;font-weight:700}
+.auth-screen .passkey-entry small{display:block;font-size:10px;font-weight:500;opacity:.75}
+.finora-passkey-dialog{
+ --pk-bg:#fbfdf8;--pk-text:#19281d;--pk-muted:#526353;--pk-line:#cdd9c8;
+ width:min(360px,calc(100% - 32px));max-width:none;max-height:calc(100dvh - 36px);
+ margin:auto;padding:0;border:1px solid var(--pk-line);border-radius:26px;
+ color:var(--pk-text);background:var(--pk-bg);box-shadow:0 22px 80px #12271c45;overflow:auto;
+}
+.finora-passkey-dialog::backdrop{background:#12271c80;backdrop-filter:blur(5px)}
+.finora-passkey-sheet{position:relative;padding:26px 20px 20px;text-align:center;display:grid;gap:10px}
+.finora-passkey-sheet h2{font-size:21px;line-height:1.25;margin:4px 0 0;color:inherit}
+.finora-passkey-sheet>p{font-size:13px;line-height:1.5;margin:0 0 7px;color:var(--pk-muted)}
+.passkey-close{position:absolute;top:12px;right:12px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:transparent;border:1px solid var(--pk-line);color:inherit}
+.passkey-emblem{
+ position:relative;width:94px;height:94px;margin:3px auto;display:grid;place-items:center;
+ border-radius:30px;color:#35681a;background:radial-gradient(ellipse at 20% 0%,#f2ffdc,#c7ee9b 65%,#bce775);
+ border:1px solid #f5ffe9;box-shadow:0 10px 26px #679a3440,inset 0 1px 3px #fff;
+}
+.passkey-emblem.is-verifying::after{content:"";position:absolute;inset:-5px;border:2px solid #88c340;border-radius:34px;animation:finora-passkey-pulse 1.8s ease-out infinite;pointer-events:none}
+@keyframes finora-passkey-pulse{0%{transform:scale(.96);opacity:.9}100%{transform:scale(1.12);opacity:0}}
+.passkey-primary,.passkey-secondary{min-height:44px;width:100%;border-radius:13px;font:inherit;font-weight:700;padding:10px}
+.passkey-primary{background:#a6ed2f;color:#233a0d;border:1px solid #c0f66b}
+.passkey-secondary{background:transparent;color:inherit;border:1px solid var(--pk-line)}
+.passkey-primary:disabled,.passkey-secondary:disabled,.passkey-close:disabled{opacity:.6}
+.passkey-confirm-form{display:grid;gap:10px;text-align:left}
+.passkey-confirm-form label{display:grid;gap:6px;font-size:12px}
+.passkey-confirm-form input{width:100%;min-width:0;font-size:16px!important}
+.finora-passkey-sheet .passkey-error{color:#bd3939;font-size:12px;overflow-wrap:anywhere}
+html[data-finora-theme="liquid-glass"] .finora-passkey-dialog{
+ --pk-bg:#eef6eedd;--pk-text:#172b26;--pk-muted:#52675d;--pk-line:#a7c1ac;
+ background:linear-gradient(145deg,#f9fff6,#e2f1e9);border-color:#fff;
+}
+.app.dark .finora-passkey-dialog{
+ --pk-bg:#24342e;--pk-text:#f0fff6;--pk-muted:#bccfc6;--pk-line:#526963;background:var(--pk-bg);
+}
+html[data-finora-theme="liquid-glass"] .app.dark .finora-passkey-dialog{background:linear-gradient(145deg,#385044,#1b2d34);border-color:#a6c3b868}
+.app.dark .finora-passkey-sheet .passkey-error{color:#ffb6a1}
+@media(prefers-reduced-motion:reduce){.passkey-emblem.is-verifying::after{animation:none}}
+@media(prefers-reduced-transparency:reduce){.finora-passkey-dialog::backdrop{backdrop-filter:none}}
