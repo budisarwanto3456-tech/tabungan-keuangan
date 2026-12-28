@@ -20,3 +20,7 @@ self.addEventListener('notificationclick',event=>{
  await self.clients.openWindow('/?notifications=1')
  }))
 });
+
+
+// Recovery runs only in an authenticated app window, never silently for a logged-out user.
+self.addEventListener('pushsubscriptionchange',event=>{event.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(clients=>clients.forEach(client=>client.postMessage({type:'finora-push-changed'}))))});
