@@ -2,6 +2,7 @@
 import React,{useState,useEffect,useMemo,useRef} from 'react';
 import dynamic from 'next/dynamic';
 import {useMobile} from './use-mobile';
+import {useFinoraTheme} from './theme-preference';
 import CashFlowChart from './cash-flow-chart';
 import {FeatureShortcut, type FeatureIconName} from './feature-icons';
 import {summarizeMonth,pageOf} from '../lib/dashboard-summary';
@@ -97,8 +98,9 @@ function App(){
  const [feedback,setFeedback]=useState<ActionNotice|null>(null);
  const [authChecked,setAuthChecked]=useState(false),[showLogin,setShowLogin]=useState(true),[onboard,setOnboard]=useState(false),[saveFailure,setSaveFailure]=useState('');
  const unreadNotifications=useNotificationBadge(cloudUser?.id);
+ const {theme}=useFinoraTheme();
  // The system launch matches the white motion; restore the chosen theme after startup.
- useEffect(()=>{document.querySelector('meta[name="theme-color"]')?.setAttribute('content',splashDone&&ready&&authChecked&&!showLogin&&dark?'#131315':'#fdfdfd')},[splashDone,ready,authChecked,showLogin,dark]);
+ useEffect(()=>{document.querySelector('meta[name="theme-color"]')?.setAttribute('content',splashDone&&ready&&authChecked?(theme==='liquid-glass'?(dark&&!showLogin?'#121e24':'#e9f0ec'):(dark&&!showLogin?'#131315':'#fdfdfd')):'#fdfdfd')},[splashDone,ready,authChecked,showLogin,dark,theme]);
  useEffect(()=>{const params=new URLSearchParams(window.location.search);if(params.get('notifications')==='1'){setPage('Notifications');history.replaceState(null,'','/')}const handler=(event:MessageEvent)=>{if(event.data?.type==='finora-open-notifications'){setPage('Notifications');window.scrollTo(0,0)}};navigator.serviceWorker?.addEventListener('message',handler);return()=>navigator.serviceWorker?.removeEventListener('message',handler)},[]);
  const [aiConfigured,setAiConfigured]=useState(false),[aiBusy,setAiBusy]=useState(false),[aiAnswer,setAiAnswer]=useState(''),[aiError,setAiError]=useState('');
  useEffect(()=>{if(page!=='Insight'||!cloudUser)return;let active=true;fetch('/api/ai',{cache:'no-store'}).then(r=>r.json()).then(j=>{if(active)setAiConfigured(!!j.configured)}).catch(()=>{if(active)setAiConfigured(false)});return()=>{active=false}},[page,cloudUser?.id]);
@@ -290,6 +292,7 @@ function App(){
  </div>
 }
 export default App;
+
 
 
 
