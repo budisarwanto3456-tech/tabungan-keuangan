@@ -6,8 +6,8 @@ import {mergeSpeech as merge,readSpeechResults} from '../lib/voice-transcript';
 type Account={id:string;name:string;type:string};
 type Props={accounts:Account[];onRecord:(d:QuickDraft,account:string)=>string|null;onDraft:(d:QuickDraft,account?:string)=>void};
 const IDLE=4000,MAX=120000,CONFIDENCE=.65;
-type Session={active:boolean;rec:any;final:string;partial:string;confidence:number;uncertain:boolean;talking:boolean;idle:number;limit:number;retry:number;fallback:number;closing:boolean;done:boolean};
-const stopTimers=(s:Session)=>{[s.idle,s.limit,s.retry,s.fallback].forEach(clearTimeout)};
+type Session={active:boolean;rec:any;final:string;partial:string;confidence:number;uncertain:boolean;talking:boolean;idle:number;limit:number;fallback:number;closing:boolean;done:boolean};
+const stopTimers=(s:Session)=>{[s.idle,s.limit,s.fallback].forEach(clearTimeout)};
 export default function VoiceEntry(props:Props){
  const [text,setText]=useState(''),[listening,setListening]=useState(false),[supported,setSupported]=useState(false),[message,setMessage]=useState(''),[seconds,setSeconds]=useState(0),[interim,setInterim]=useState(''),[account,setAccount]=useState('');
  const current=useRef<Session|null>(null),latest=useRef(props),alive=useRef(true),posting=useRef(false);latest.current=props;
@@ -22,10 +22,10 @@ export default function VoiceEntry(props:Props){
   setMessage(reason||(!transcript?'Belum ada suara yang terbaca. Coba lagi.':!d?'Nominal atau nama belum jelas. Periksa teks hasil suara.':!id?'Pilih rekening yang benar sebelum mencatat.':'Periksa hasil suara sebelum mencatat.'));
  }
  function close(s:Session,auto=true){
-  if(s.done||s.closing)return;s.closing=true;s.active=false;clearTimeout(s.idle);clearTimeout(s.retry);clearTimeout(s.limit);
+  if(s.done||s.closing)return;s.closing=true;s.active=false;clearTimeout(s.idle);clearTimeout(s.limit);
   if(!s.rec){finish(s,auto);return}
-  try{s.rec.stop()}catch{finish(s,false);return}
   s.fallback=window.setTimeout(()=>{finish(s,false);try{s.rec?.abort()}catch{}},1800);
+  try{s.rec.stop()}catch{finish(s,false);return}
  }
  function schedule(s:Session){clearTimeout(s.idle);if(s.active&&!s.talking)s.idle=window.setTimeout(()=>close(s),IDLE)}
  function start(){
@@ -33,7 +33,7 @@ export default function VoiceEntry(props:Props){
   const w=window as any,R=w.SpeechRecognition||w.webkitSpeechRecognition;
   if(!R){setMessage('Browser belum mendukung pengenalan suara. Gunakan teks.');return}
   setMessage('');setSeconds(0);setText('');setInterim('');setAccount('');setListening(true);
-  const s:Session={active:true,rec:null,final:'',partial:'',confidence:1,uncertain:false,talking:false,idle:0,limit:0,retry:0,fallback:0,closing:false,done:false};current.current=s;
+  const s:Session={active:true,rec:null,final:'',partial:'',confidence:1,uncertain:false,talking:false,idle:0,limit:0,fallback:0,closing:false,done:false};current.current=s;
   const valid=()=>alive.current&&current.current===s&&!s.done;
   function connect(){
    if(!valid()||!s.active)return;
@@ -41,24 +41,23 @@ export default function VoiceEntry(props:Props){
    let cycleFinal='',cyclePartial='',cycleConfidence=1,cycleUncertain=false;
    let fatal=false,reason='',speechEnded=false;
    const live=()=>valid()&&s.rec===r;
-   const update=()=>{if(live()){setText(merge(s.final,merge(cycleFinal,cyclePartial)));setInterim(cyclePartial)}};
+   const update=()=>{if(live()){setText(merge(cycleFinal,cyclePartial));setInterim(cyclePartial)}};
    r.onspeechstart=()=>{if(!live()||!s.active)return;speechEnded=false;s.talking=true;clearTimeout(s.idle);s.idle=0};
    r.onspeechend=()=>{if(!live()||!s.active)return;speechEnded=true;s.talking=false;schedule(s)};
    r.onsoundend=()=>{if(!live()||!s.active||!s.talking)return;speechEnded=true;s.talking=false;schedule(s)};
    r.onresult=(e:any)=>{if(!live())return;
     const previous=merge(s.final,s.partial),snapshot=readSpeechResults(e.results);
     cycleFinal=snapshot.final;cyclePartial=snapshot.partial;cycleConfidence=snapshot.confidence;cycleUncertain=snapshot.uncertain;
-    s.partial=snapshot.text;update();
+    s.final=cycleFinal;s.partial=cyclePartial;s.confidence=cycleConfidence;s.uncertain=cycleUncertain;update();
     // Unchanged interim callbacks must not postpone the silence timeout.
     if(!speechEnded&&merge(s.final,s.partial)!==previous)schedule(s);
    };
-   r.onerror=(e:any)=>{if(!live()||s.closing)return;if(e.error==='no-speech'||e.error==='aborted')return;fatal=true;s.active=false;reason=e.error==='not-allowed'||e.error==='service-not-allowed'?'Izinkan mikrofon melalui pengaturan browser.':'Layanan suara terputus. Periksa teks atau coba lagi.';setMessage(reason);try{r.abort()}catch{};s.fallback=window.setTimeout(()=>finish(s,false,reason),1500)};
-   r.onend=()=>{if(!live())return;s.rec=null;s.talking=false;s.final=merge(s.final,cycleFinal);s.confidence=Math.min(s.confidence,cycleConfidence);s.uncertain||=cycleUncertain;
+   r.onerror=(e:any)=>{if(!live()||s.closing)return;if(e.error==='no-speech'||e.error==='aborted')return;fatal=true;s.active=false;reason=e.error==='not-allowed'||e.error==='service-not-allowed'?'Izinkan mikrofon melalui pengaturan browser.':'Layanan suara terputus. Periksa teks atau coba lagi.';setMessage(reason);s.fallback=window.setTimeout(()=>finish(s,false,reason),1500);try{r.abort()}catch{}};
+   r.onend=()=>{if(!live())return;s.rec=null;s.talking=false;s.final=cycleFinal;s.confidence=Math.min(s.confidence,cycleConfidence);s.uncertain||=cycleUncertain;
     if(cyclePartial){s.final=merge(s.final,cyclePartial);s.uncertain=true}s.partial='';setText(s.final);setInterim('');
-    if(s.closing||fatal||!s.active){finish(s,!fatal,reason);return}
-    // Chrome may end a continuous session on its own. Resume without clearing text
-    // or extending the existing silence deadline indefinitely.
-    if(!s.idle)schedule(s);s.retry=window.setTimeout(connect,250);
+    // One microphone gesture = one session. Never restart a browser session
+    // automatically: it can replay the previous utterance as a new result.
+    finish(s,!fatal,reason);
    };
    try{r.start()}catch{fatal=true;s.active=false;finish(s,false)}
   }
@@ -77,3 +76,4 @@ export default function VoiceEntry(props:Props){
  <button className="btn primary scan-main" disabled={listening||!draft||!selected} onClick={()=>{if(draft&&selected){if(draft.reviewOnly)props.onDraft(draft,selected);else post(draft,selected)}}}><Check size={19}/> {draft?.reviewOnly?'Periksa transaksi':'Catat transaksi'}</button>
  <p className="note">Suara yang jelas dengan nominal dan rekening unik langsung dicatat. Jika ragu, Finora meminta pemeriksaan. Pengenalan suara dapat diproses oleh layanan browser.</p></section>
 }
+

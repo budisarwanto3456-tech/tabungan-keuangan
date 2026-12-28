@@ -91,3 +91,12 @@ assert.equal(reviewableReceipt({...edc,date:'2026-12-26'},'2026-12-25'),false);
 assert.ok(receiptExpense(edc,'bri','review-edc',[]).transaction);
 assert.ok(receiptExpense(edc,'bri','review-duplicate',[receiptExpense(edc,'bri','review-edc',[]).transaction]).error);
 console.log('Explicit review can recover a readable receipt without bypassing validation or duplicate protection.');
+
+assert.equal(parseReceipt('TOKO UJI\nT0TAL PEMBAYARAN Rp 12 300').amount,12300);
+assert.equal(parseReceipt('TOKO UJI\nTOTAL ADMIN 2.500\nTOTAL Rp15.000').amount,15000);
+assert.equal(parseReceipt('TOKO UJI\nTOTAL 12 30').amount,undefined);
+assert.equal(parseReceipt('TOKO UJI\n24.12.26\nTOTAL 12.300').time,undefined);
+assert.equal(parseReceipt('TOKO UJI\n24.12.26 WAKTU 16 21 35\nTOTAL 12.300').time,'16:21:35');
+assert.equal(parseReceipt('TOKO UJI\n24.12.26 18:25\nTOTAL 12.300').time,'18:25:00');
+assert.equal(parseReceipt('TOKO UJI\nTOTAL Rp12.300\nTOTAL DIBAYAR Rp15.000').amount,undefined);
+console.log('OCR precision edge case checks passed.');

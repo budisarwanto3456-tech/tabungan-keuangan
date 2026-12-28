@@ -14,3 +14,9 @@ assert.equal(readSpeechResults([item('beli'),item('beli air',false)]).partial,'b
 assert.equal(readSpeechResults([item(expected,true,0)]).uncertain,true);
 assert.equal(mergeSpeech('beli air galon Rp10.000','beli air galon Rp20.000'),'beli air galon Rp10.000 beli air galon Rp20.000');
 console.log('Voice transcript regression tests passed.');
+
+const repeated=readSpeechResults([item(expected+' '+expected)]);
+assert.equal(repeated.text,expected);assert.equal(repeated.uncertain,true);
+const revised=readSpeechResults([item(expected),item('beli air minum galon Rp10.000 dari BRI')]);
+assert.equal(revised.text,'beli air minum galon Rp10.000 dari BRI');assert.equal(revised.uncertain,true);
+assert.equal(readSpeechResults([item(expected),item('beli air galon Rp20.000 dari BRI')]).text,expected+' beli air galon Rp20.000 dari BRI');

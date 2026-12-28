@@ -1,6 +1,8 @@
 // Deterministic receipt parsing. Raw image and OCR text stay on device.
 export function receiptAmount(raw:string):number|undefined{
- const s=raw.replace(/\s/g,'').replace(/^rp/i,'');
+ const cleaned=raw.trim().replace(/^rp\.?\s*/i,'');
+ if(/\s/.test(cleaned)&&!/^\d{1,3}(?:[ \t]+\d{3})+(?:[.,]00)?$/.test(cleaned))return;
+ const s=cleaned.replace(/\s/g,'');
  if(!/^\d[\d.,]*$/.test(s))return;
  let n:string;
  if(/[.,]\d{2}$/.test(s)){const i=s.length-3;const cents=s.slice(i+1);if(cents!=='00')return;const whole=s.slice(0,i),decimal=s[i];if(!/^\d+$/.test(whole)&&!(decimal===','?/^\d{1,3}(?:\.\d{3})+$/:/^\d{1,3}(?:,\d{3})+$/).test(whole))return;n=whole.replace(/[.,]/g,'');}
@@ -13,17 +15,18 @@ export function parseReceipt(text:string){
  const lines=text.split(/\r?\n/).map(x=>x.trim().replace(/^[>|@*]+\s*/,'')).filter(Boolean);
  let amount:number|undefined;
  // Prefer exact total labels; exclude subtotal, cash, change, discount and tax.
- const candidates=lines.flatMap((line,i)=>{
-  if(!/^(?:grand\s*total|total\s*(?:bayar|belanja|akhir|pembayaran|transaksi|amount)?|(?:jumlah|jml\.?)\s*(?:bayar|akhir|penarikan)|amount\s*due|tagihan)\b/i.test(line)||/subtotal|sub\s*total|total\s*(?:item|diskon|pajak|ppn|hemat)|kembali|change/i.test(line))return [];
-  const tail=line.replace(/^(?:grand\s*total|total\s*(?:bayar|belanja|akhir|pembayaran|transaksi|amount)?|(?:jumlah|jml\.?)\s*(?:bayar|akhir|penarikan)|amount\s*due|tagihan)\b/i,'').trim().replace(/^[:=]\s*/,'');
-  const val=(tail||lines[i+1]||'').replace(/\s+[|:;.,_}\])—–-]+(?:\s+[|:;.,_}\])—–-]+)*\s*$/,'').trim();const match=val.match(/^(?:rp\.?\s*)?([\d.,]+?)(?:\s+[iIlLyY|:;.]{1,3}|[|:;])?\s*$/i);
+ const candidates=lines.flatMap((rawLine,i)=>{
+  const line=rawLine.replace(/^(?:T[O0]T[A4]L)\b/i,'TOTAL');
+  if(!/^(?:grand\s*total|total\s*(?:bayar|dibayar|belanja|akhir|pembayaran|transaksi|tagihan|amount)?|(?:jumlah|jml\.?)\s*(?:bayar|pembayaran|transaksi|akhir|penarikan)|amount\s*(?:due|paid)|nominal\s*transaksi|tagihan)\b/i.test(line)||/subtotal|sub\s*total|total\s*(?:item|diskon|pajak|ppn|hemat|admin|biaya|fee)|kembali|change/i.test(line))return [];
+  const tail=line.replace(/^(?:grand\s*total|total\s*(?:bayar|dibayar|belanja|akhir|pembayaran|transaksi|tagihan|amount)?|(?:jumlah|jml\.?)\s*(?:bayar|pembayaran|transaksi|akhir|penarikan)|amount\s*(?:due|paid)|nominal\s*transaksi|tagihan)\b/i,'').trim().replace(/^[:=]\s*/,'');
+  const val=(tail||lines[i+1]||'').replace(/\s+[|:;.,_}\])—–-]+(?:\s+[|:;.,_}\])—–-]+)*\s*$/,'').trim();const match=val.match(/^(?:rp\.?\s*)?(\d[\d., \t]*?)(?:\s+[iIlLyY|:;.]{1,3}|[|:;])?\s*$/i);
   const parsed=match?receiptAmount(match[1]):undefined;
   return parsed!==undefined?[parsed]:/\d/.test(val)?[undefined]:[];
  });
  if(candidates.length&&candidates[0]!==undefined&&candidates.every(v=>v===candidates[0]))amount=candidates[0];
  // A damaged bank total label may still be followed by a sole rupiah value
  // before the reference and sender/destination blocks. Never use account numbers.
- if(amount===undefined&&!candidates.some(v=>v!==undefined)&&/transaksi\s+berhasil|sumber\s+dana|bukti\s+transfer/i.test(text)){
+ if(amount===undefined&&!candidates.length&&/transaksi\s+berhasil|sumber\s+dana|bukti\s+transfer/i.test(text)){
   const end=lines.findIndex(l=>/^(?:no\.?\s*ref|nomor\s+referensi|sumber\s+dana|pengirim|tujuan)\b/i.test(l));
   const head=lines.slice(0,end<0?Math.min(10,lines.length):end);
   const values=head.flatMap(l=>{const m=l.match(/^rp\.?\s*([\d.,]+)\s*$/i);const n=m?receiptAmount(m[1]):undefined;return n?[n]:[]});
@@ -50,8 +53,8 @@ export function parseReceipt(text:string){
  }
  if(dates.size===1&&!dates.has('invalid'))date=[...dates][0];
  const dateUncertain=dates.size>0&&!date;
- const timePattern=/\b([01]?\d|2[0-3])(?:[:.]|\s)([0-5]\d)(?::([0-5]\d))?\b/g;
- const readTimes=(ss:string[])=>new Set(ss.flatMap(l=>[...l.matchAll(timePattern)].map(m=>m[1].padStart(2,'0')+':'+m[2]+':'+(m[3]||'00'))));
+ const timePattern=/(?<![\d.,:/])([01]?\d|2[0-3])[:.]([0-5]\d)(?::([0-5]\d))?(?![\d.,:/])/g;
+ const readTimes=(ss:string[])=>new Set(ss.flatMap(l=>[...l.replace(/\b(?:20\d{2}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.](?:20\d{2}|\d{2}))\b/g,' ').replace(/(\b(?:waktu|jam|time)\s*[:=]?\s*)([01]\d|2[0-3])\s+([0-5]\d)(?:\s+([0-5]\d))?\b/gi,(_,label,h,m,sec)=>label+h+':'+m+(sec?':'+sec:'')).matchAll(timePattern)].map(m=>m[1].padStart(2,'0')+':'+m[2]+':'+(m[3]||'00'))));
  const explicitTimes=readTimes(lines.filter(l=>/\b(?:waktu|jam|time)\b/i.test(l)));
  const datedTimes=readTimes(dateLines);
  const times=explicitTimes.size?explicitTimes:datedTimes;
@@ -74,7 +77,7 @@ export function parseReceipt(text:string){
  const cash=!card&&/^bayar\s+(?:rp\s*)?[1-9][\d.,]*(?:\s|$)/im.test(text)&&/^bayar\s+cc\s+0\b/im.test(text);
  const payment=withdrawal?'Tarik tunai':qrPayment?'QRIS':digital?(source?'Bank/e-wallet pengirim: '+source:undefined):card?'Non-tunai (CC)':cash?'Tunai':undefined;
  // Names and items must come from the recognized text, never from guesses.
- const metadata=/^(?:jl\.?\s|jalan\b|alamat\b|telp\b|telepon\b|no\.?\s|npwp\b|kasir\b|cashier\b|customer\b|pelanggan\b|umum\b|member\b|tanggal\b|date\b|jam\b|struk\b|nota\b|invoice\b|receipt\b|terima kasih\b|transaksi\b|total\b|sub\s*total\b|bayar\b|cash\b|tunai\b|kembali\b|diskon\b|disc\b|poin\b|ppn\b|pajak\b|tax\b|qr\b|qris\b|barang\b|item\b|qty\b|harga\b|jumlah\b)/i;
+ const metadata=/^(?:order summary\b|ordered items\b|payment method\b|table number\b|outlet location\b|jl\.?\s|jalan\b|alamat\b|telp\b|telepon\b|no\.?\s|npwp\b|kasir\b|cashier\b|customer\b|pelanggan\b|umum\b|member\b|tanggal\b|date\b|jam\b|struk\b|nota\b|invoice\b|receipt\b|terima kasih\b|transaksi\b|total\b|sub\s*total\b|bayar\b|cash\b|tunai\b|kembali\b|diskon\b|disc\b|poin\b|ppn\b|pajak\b|tax\b|qr\b|qris\b|barang\b|item\b|qty\b|harga\b|jumlah\b)/i;
  const tidy=(t:string)=>t.replace(/\s+/g,' ').trim();
  const merchantIndex=digital?-1:lines.slice(0,8).findIndex(l=>!metadata.test(l)&&/^[\p{L}][\p{L}\d &.'’()/-]{3,79}$/u.test(l)&&!/^\p{L}{0,3}\d+$/u.test(l));
  const outletIndex=lines.findIndex(l=>/\b(?:outlet\s*location|lokasi\s*outlet)\b/i.test(l));
@@ -154,3 +157,4 @@ export function receiptAccounts(draft:Pick<ReceiptDraft,'type'|'source'|'destina
  const target=draft.type==='transfer'&&draft.withdrawal&&cash.length===1?cash[0].id:undefined;
  return {source,target,candidates,cash,ready:!!(draft.type&&source&&(draft.type!=='transfer'||(target&&target!==source)))};
 }
+
