@@ -1,0 +1,178 @@
+/* The selector is intentionally available in both themes. Native radios preserve
+   keyboard navigation, screen reader labels, and a visible focus indicator. */
+.theme-picker{min-width:0;border:0;margin:0 0 8px;padding:10px 0 14px;border-bottom:1px solid var(--border)}
+.theme-picker legend{font-size:13px;font-weight:700;color:var(--text);padding:0}
+.theme-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.theme-option{position:relative;display:flex;flex-direction:column;gap:6px;min-width:0;padding:9px;border:1px solid var(--border);border-radius:15px;background:var(--soft);cursor:pointer;transition:border-color .18s,box-shadow .18s,transform .18s;color:var(--text)}
+.theme-option.is-selected{border-color:#679900;box-shadow:0 0 0 1px #679900}
+.dark .theme-option.is-selected{border-color:var(--lime);box-shadow:0 0 0 1px var(--lime)}
+.theme-option:has(input:focus-visible){outline:2px solid var(--green);outline-offset:3px}
+.theme-option input[type=radio]{position:absolute;width:1px;height:1px;opacity:0;padding:0;margin:0;overflow:hidden}
+.theme-option-title{display:flex;align-items:center;gap:5px;min-width:0;font-size:12px;line-height:1.25}
+.theme-option-title strong{font-weight:750;overflow-wrap:anywhere}
+.theme-option-title svg{flex:none;color:var(--green)}
+.theme-option-title .theme-selected-check{margin-left:auto}
+.theme-option>small{font-size:10px;line-height:1.35;color:var(--sub)}
+.theme-picker-note{margin:9px 0 0;font-size:10px;color:var(--sub);line-height:1.4}
+.theme-preview{display:grid;gap:6px;position:relative;overflow:hidden;border-radius:10px;padding:8px;height:94px;background:#eef1ed;border:1px solid #cdd9cb}
+.theme-preview-bar,.theme-preview-dock{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.theme-preview-bar i{display:block;height:5px;width:5px;border-radius:50%;background:#3b5638}
+.theme-preview-bar i:first-child{width:25px;border-radius:3px;margin-right:auto}
+.theme-preview-balance{display:flex;flex-direction:column;justify-content:center;gap:4px;padding:6px 8px;background:linear-gradient(110deg,#abef21,#d5ff8a);border:1px solid #b5d956;border-radius:7px}
+.theme-preview-balance i,.theme-preview-balance b{display:block;border-radius:3px;background:#45691e;width:25%;height:3px}
+.theme-preview-balance b{height:6px;width:58%;background:#243914}
+.theme-preview-cards{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.theme-preview-cards i{display:block;border-radius:5px;background:white;border:1px solid #dce5d8;min-height:14px}
+.theme-preview-dock{justify-content:space-around;border-radius:7px;padding:3px;background:white}
+.theme-preview-dock i{display:block;border-radius:2px;width:8px;height:4px;background:#739368}
+.theme-preview--liquid-glass{background:radial-gradient(ellipse at 15% 15%,#e2ffd3 0,transparent 65%),radial-gradient(ellipse at 100% 100%,#c4def8 0,transparent 72%),#e6efe9;border-color:#c4d7d5;box-shadow:inset 0 1px 1px white}
+.theme-preview--liquid-glass :is(.theme-preview-balance,.theme-preview-dock,.theme-preview-cards i){border:1px solid #ffffffdf;box-shadow:inset 0 1px 0 white,0 2px 4px #3c627021}
+.theme-preview--liquid-glass .theme-preview-balance{background:linear-gradient(145deg,#eaffc8b0,#b7ed72b0)}
+.theme-preview--liquid-glass :is(.theme-preview-dock,.theme-preview-cards i){background:linear-gradient(135deg,#ffffffc9,#ffffff42)}
+@media(max-width:360px){.theme-options{gap:7px}.theme-option{padding:7px}.theme-option-title{font-size:11px}.theme-option-title svg{width:13px}.theme-preview{height:82px}}
+@media(prefers-reduced-motion:reduce){.theme-option{transition:none}}
+
+/* FINORA LIQUID GLASS. Scoped to the opt-in attribute so Classic stays intact.
+   Semi-opaque, readable surfaces remain usable without backdrop-filter. */
+html[data-finora-theme="liquid-glass"]{
+  --lg-backdrop:radial-gradient(ellipse at 8% 3%,#e2fabf 0,transparent 43%),radial-gradient(ellipse at 100% 30%,#d2e8f5 0,transparent 49%),radial-gradient(ellipse at 10% 88%,#dcdaf2 0,transparent 43%),#e9f0ec;
+  --lg-paper:linear-gradient(145deg,rgba(255,255,255,.91),rgba(255,255,255,.58) 56%,rgba(241,250,250,.8));
+  --lg-panel:linear-gradient(145deg,#ffffffdf,#f0f7f1b8);
+  --lg-edge:rgba(255,255,255,.94);
+  --lg-outline:#b3c8bf;
+  --lg-shadow:0 12px 28px #345b4b16,0 2px 4px #345b4b0a,inset 0 1px 1px #fffffffa,inset 0 -1px 1px #91aeb326;
+  --lg-dock:linear-gradient(155deg,#ffffffed,#ebf4edcc);
+  --lg-accent:linear-gradient(135deg,#edffaf 0%,#bcf950 38%,#9eea24 72%,#d9ff9e 100%);
+  --lg-accent-ink:#233a0d;
+  --lg-ink:#172b26;--lg-muted:#52675d;
+  background-color:#e9f0ec!important;
+}
+html[data-finora-theme="liquid-glass"] body{background:var(--lg-backdrop);min-height:100dvh}
+html[data-finora-theme="liquid-glass"] .app{
+  --bg:#e9f0ec;--card:#f7fcf8bd;--text:var(--lg-ink);--sub:var(--lg-muted);
+  --line:#d6e2da;--border:#bed1c5;--soft:#e3eee7be;--green:#35681a;--green2:#dceec8;
+  --shadow:var(--lg-shadow);--lime:#a6ed2f;--lime-soft:#e1ffc0;--ink:#233a0d;
+  background:var(--lg-backdrop);background-size:100% 1160px;background-repeat:repeat-y;
+}
+html[data-finora-theme="liquid-glass"] .app.dark{
+  --lg-backdrop:radial-gradient(ellipse at 12% 0%,#294c39 0,transparent 48%),radial-gradient(ellipse at 100% 32%,#2c3a50 0,transparent 50%),radial-gradient(ellipse at 0 90%,#34314c 0,transparent 44%),#121e24;
+  --lg-paper:linear-gradient(145deg,#344b44ee,#1f3035db 62%,#29373fe8);
+  --lg-panel:linear-gradient(135deg,#384d46e6,#26363be6);--lg-edge:#b2d4cf45;--lg-outline:#526963;
+  --lg-shadow:0 10px 27px #0005,0 2px 4px #0003,inset 0 1px 1px #c7e9de38,inset 0 -1px 1px #07131340;
+  --lg-dock:linear-gradient(155deg,#40574ff2,#25363ded);
+  --lg-ink:#f0fff6;--lg-muted:#bccfc6;
+  --bg:#121e24;--card:#27383cdb;--text:var(--lg-ink);--sub:var(--lg-muted);
+  --line:#506960;--border:#506960;--soft:#3b5048b5;--green:#c7f88a;--green2:#344e38;--shadow:var(--lg-shadow);
+  --lime:#b8f64e;--lime-soft:#c9ff8b;--ink:#233a0d;
+  color-scheme:dark;background:var(--lg-backdrop);background-size:100% 1160px;background-repeat:repeat-y;
+}
+/* Foundation: one material for all module cards, not only the dashboard. */
+html[data-finora-theme="liquid-glass"] .app :is(.card,.stat,.modal,.sidebar,.topbar,.workspace,.privacy-card){
+  background:var(--lg-paper);border-color:var(--lg-edge);box-shadow:var(--lg-shadow);
+}
+html[data-finora-theme="liquid-glass"] .app :is(.card,.stat,.modal){border-radius:25px}
+html[data-finora-theme="liquid-glass"] .app :is(.sidebar,.topbar,.bottom-nav){
+  background:var(--lg-dock);border-color:var(--lg-edge);box-shadow:var(--lg-shadow);
+}
+html[data-finora-theme="liquid-glass"] .app .bottom-nav{border-radius:36px}
+html[data-finora-theme="liquid-glass"] .app .bottom-nav button{color:var(--sub)}
+html[data-finora-theme="liquid-glass"] .app .bottom-nav button.active{color:var(--green)}
+html[data-finora-theme="liquid-glass"] .app .bottom-nav .active span{background:var(--green2)}
+html[data-finora-theme="liquid-glass"] .app :is(.nav.active,.nav:hover,.segmented .selected,.notification-tabs button.active){background:var(--green2);color:var(--text);box-shadow:inset 0 1px 0 #ffffff50}
+html[data-finora-theme="liquid-glass"] .app :is(.primary-stat,.safe-card,.btn.primary,.bottom-nav .scan-tab span,.voice-mic,.account-avatar){
+  background:var(--lg-accent);color:var(--lg-accent-ink);border-color:#f4ffdca8;
+  box-shadow:0 6px 18px #79b92b34,inset 0 1px 2px #ffffffce,inset 0 -1px 1px #659c2242;
+}
+html[data-finora-theme="liquid-glass"] .app :is(.primary-stat,.safe-card){overflow:hidden}
+html[data-finora-theme="liquid-glass"] .app :is(.primary-stat,.safe-card) :is(.stat-caption,.stat-top,.safe-top,.safe-pill,p,small){color:#284611}
+html[data-finora-theme="liquid-glass"] .app :is(.primary-stat,.safe-card):before{background:radial-gradient(ellipse,#ffffff70,transparent 72%)}
+html[data-finora-theme="liquid-glass"] .app :is(.primary-stat,.safe-card):after{background:radial-gradient(ellipse,#f2ffca80,transparent 72%)}
+html[data-finora-theme="liquid-glass"] .app .bottom-nav .scan-tab span{border:3px solid var(--lg-edge);box-shadow:0 4px 16px #75b02757,inset 0 1px 2px white}
+html[data-finora-theme="liquid-glass"] .app :is(.btn:not(.primary),.icon-btn,.search-button,.dots,.mobile-back,.actions button,.deck-controls>button,.scan-retry){
+  background:var(--lg-panel);border-color:var(--lg-outline);color:var(--text);box-shadow:inset 0 1px 1px var(--lg-edge),0 2px 5px #183e2910;
+}
+html[data-finora-theme="liquid-glass"] .app :is(.delete-tx,.logout-btn){color:#b43f35}
+html[data-finora-theme="liquid-glass"] .app.dark :is(.delete-tx,.logout-btn){color:#ffb6a1}
+html[data-finora-theme="liquid-glass"] .app :is(.mini-metric,.segmented,.cashflow-filters,.cashflow-ranges,.notification-tabs,.voice-stage,.voice-summary,.scan-bank,.scan-preview,.notification-row,.ai-answer,.account-menu-row:hover:not(:disabled)){
+  background:var(--lg-panel);border-color:var(--lg-outline);box-shadow:inset 0 1px 0 var(--lg-edge);
+}
+html[data-finora-theme="liquid-glass"] .app :is(input:not([type=range]):not([type=radio]):not([type=checkbox]),select,textarea){
+  background:var(--lg-panel);color:var(--text);border-color:var(--lg-outline);
+  box-shadow:inset 0 1px 2px #36594312;border-radius:15px;
+}
+html[data-finora-theme="liquid-glass"] .app :is(input,textarea)::placeholder{color:var(--sub);opacity:.85}
+html[data-finora-theme="liquid-glass"] .app select option{background:var(--bg);color:var(--text)}
+html[data-finora-theme="liquid-glass"] .app :is(.ocr-source-grid .ocr-upload,.ocr-source-grid .ocr-camera,.account-row-icon,.scan-symbol,.insight-icon){
+  background:var(--lg-panel);border-color:var(--lg-outline);box-shadow:var(--lg-shadow);color:var(--green)
+}
+html[data-finora-theme="liquid-glass"] .app .ocr-source-grid .ocr-camera{background:linear-gradient(145deg,var(--green2),var(--card))}
+html[data-finora-theme="liquid-glass"] .app.home-page .quick-actions .feature-shortcut > .feature-art{
+  border:1px solid var(--lg-edge);box-shadow:inset 0 1px 1px var(--lg-edge),0 5px 9px #294c4218;border-radius:16px
+}
+html[data-finora-theme="liquid-glass"] .app :is(.wallet-card,.wallet-peek){border:1px solid var(--lg-edge);box-shadow:var(--lg-shadow),inset 0 -1px 1px #ffffff30}
+html[data-finora-theme="liquid-glass"] .app .wallet-card:before,
+html[data-finora-theme="liquid-glass"] .app .wallet-peek:before{background:linear-gradient(125deg,#ffffff45,transparent 60%)}
+html[data-finora-theme="liquid-glass"] .app .modal-backdrop{background:#122e2470}
+html[data-finora-theme="liquid-glass"] .app .finora-action-card{background:var(--lg-dock);color:var(--text);border-color:var(--lg-edge);box-shadow:var(--lg-shadow);border-radius:22px}
+html[data-finora-theme="liquid-glass"] .app .finora-action-card p{color:var(--sub)}
+html[data-finora-theme="liquid-glass"] .app .toast{box-shadow:var(--lg-shadow)}
+html[data-finora-theme="liquid-glass"] .app :is(.calendar button,.goal-picker button){border-color:var(--lg-outline)}
+html[data-finora-theme="liquid-glass"] .app .calendar button.current-day{background:var(--green2);color:var(--text)}
+html[data-finora-theme="liquid-glass"] .app :is(.cashflow-filters button[aria-pressed=true],.cashflow-ranges button[aria-pressed=true]){background:var(--card);color:var(--text);box-shadow:var(--lg-shadow)}
+/* Blur only fixed navigation and transient dialogs, not every scrolling card.
+   This prevents a costly backdrop repaint on camera/voice and long lists. */
+@supports ((backdrop-filter:blur(10px)) or (-webkit-backdrop-filter:blur(10px))){
+  html[data-finora-theme="liquid-glass"] .app :is(.bottom-nav,.topbar,.sidebar,.modal,.finora-action-card){-webkit-backdrop-filter:blur(16px) saturate(135%);backdrop-filter:blur(16px) saturate(135%)}
+  html[data-finora-theme="liquid-glass"] .app .modal-backdrop{-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px)}
+}
+html[data-finora-theme="liquid-glass"] .app :is(button,a,input,select,textarea):focus-visible{outline:2px solid var(--green);outline-offset:3px}
+html[data-finora-theme="liquid-glass"] .app .theme-option input[type=radio]:focus-visible{outline:none}
+html[data-finora-theme="liquid-glass"] .app .theme-option.is-selected{background:var(--lg-panel)}
+/* Auth/onboarding/recovery stay in the same light glass family after sign-out.
+   Existing illustrations and authentication layout remain unchanged. */
+html[data-finora-theme="liquid-glass"] :is(.auth-screen,.finora-loading,.finora-splash){background:var(--lg-backdrop);color:var(--lg-ink)}
+html[data-finora-theme="liquid-glass"] .auth-screen .auth-art{background:transparent}
+html[data-finora-theme="liquid-glass"] .auth-screen .auth-sheet{background:var(--lg-paper);border:1px solid var(--lg-edge);box-shadow:var(--lg-shadow)}
+html[data-finora-theme="liquid-glass"] .auth-screen :is(.auth-description,.auth-art-caption p,.auth-otp-note){color:var(--lg-muted)}
+html[data-finora-theme="liquid-glass"] .auth-screen :is(input,.auth-demo,.auth-provider,.auth-back,.auth-otp-cells>span){background:var(--lg-panel);border-color:var(--lg-outline);color:var(--lg-ink);box-shadow:inset 0 1px 1px var(--lg-edge)}
+html[data-finora-theme="liquid-glass"] .auth-screen .auth-primary{background:var(--lg-accent);color:var(--lg-accent-ink);border:1px solid var(--lg-edge);box-shadow:var(--lg-shadow)}
+html[data-finora-theme="liquid-glass"] .auth-screen :is(.auth-recovery-icon,.auth-otp-cells>span.filled){background:linear-gradient(140deg,#e9ffc7,#d4f2b9);border-color:#b3d08d;color:#294516}
+html[data-finora-theme="liquid-glass"] .auth-screen .auth-illustration{border-radius:32px}
+html[data-finora-theme="liquid-glass"] .auth-screen .auth-otp-cells .auth-otp-digit{background:transparent;box-shadow:none;border:0}
+/* The marketing site is separate from the app; respect the same preference. */
+html[data-finora-theme="liquid-glass"] .finora-landing{--fl-light:#ebf3ec;--fl-line:#c8d9ce;background:var(--lg-backdrop)}
+html[data-finora-theme="liquid-glass"] .finora-landing :is(.fl-header,.fl-feature,.fl-language,.fl-hero-float,.fl-motion-screen,.fl-menu,.fl-faq details){
+  background:var(--lg-paper);border-color:var(--lg-edge);box-shadow:var(--lg-shadow)
+}
+html[data-finora-theme="liquid-glass"] .finora-landing :is(.fl-button:not(.fl-button-dark),.fl-nav-cta){background:var(--lg-accent);color:var(--lg-accent-ink);border-color:var(--lg-edge);box-shadow:var(--lg-shadow)}
+@media(max-width:760px){
+  html[data-finora-theme="liquid-glass"] .app :is(.card,.stat){border-radius:22px}
+  html[data-finora-theme="liquid-glass"] .app .bottom-nav{background:var(--lg-dock);box-shadow:0 8px 30px #183c3930,inset 0 1px 1px var(--lg-edge)}
+  html[data-finora-theme="liquid-glass"] .auth-screen .auth-sheet{border-radius:30px 30px 0 0}
+}
+@media(prefers-contrast:more){
+  html[data-finora-theme="liquid-glass"] .app{--lg-paper:var(--bg);--lg-panel:var(--bg);--lg-dock:var(--bg);--lg-edge:var(--lg-outline);--lg-shadow:none}
+}
+@media(prefers-reduced-transparency:reduce){
+  html[data-finora-theme="liquid-glass"] .app{--lg-paper:var(--bg);--lg-panel:var(--bg);--lg-dock:var(--bg);--lg-edge:var(--lg-outline)}
+  html[data-finora-theme="liquid-glass"] .app :is(.bottom-nav,.topbar,.sidebar,.modal,.modal-backdrop,.finora-action-card){-webkit-backdrop-filter:none;backdrop-filter:none}
+}
+/* Keep meaningful states distinguishable; retain institution and transaction art. */
+html[data-finora-theme="liquid-glass"] .app .notification-row.unread{background:var(--green2);border:1px solid var(--lg-outline)}
+html[data-finora-theme="liquid-glass"] .app .account-hero{background:radial-gradient(ellipse at 100% 0%,#bdeba342,transparent 60%),var(--lg-paper)}
+html[data-finora-theme="liquid-glass"] .app .notification-hero{background:radial-gradient(ellipse at 100% 0%,#bdeba342,transparent 65%),var(--lg-paper)}
+html[data-finora-theme="liquid-glass"] .app .safe-card button{color:var(--lg-accent-ink)}
+html[data-finora-theme="liquid-glass"] .auth-screen .auth-skip{background:var(--lg-panel)!important;color:var(--lg-ink)!important;box-shadow:var(--lg-shadow)}
+html[data-finora-theme="liquid-glass"] .finora-landing :is(.fl-security,.fl-overview,.fl-end-footer){background:var(--lg-paper);border-color:var(--lg-edge);box-shadow:var(--lg-shadow)}
+/* Theme samples follow the independent day/night toggle. */
+.dark .theme-preview--classic{background:#252b2a;border-color:#49504b}
+.dark .theme-preview--liquid-glass{background:radial-gradient(ellipse at 0 0,#517a49,transparent 72%),radial-gradient(ellipse at 100% 100%,#485a70,transparent 72%),#253842;border-color:#68817a}
+.dark .theme-preview-bar i{background:#cfdfd1}
+.dark .theme-preview--classic :is(.theme-preview-cards i,.theme-preview-dock){background:#394238;border-color:#505a50}
+.dark .theme-preview--liquid-glass :is(.theme-preview-cards i,.theme-preview-dock){background:linear-gradient(145deg,#78928295,#263b4266);border-color:#a6c2bb72;box-shadow:inset 0 1px 0 #e0ffed50}
+.dark .theme-preview-dock i{background:#c6e5cd}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+  html[data-finora-theme="liquid-glass"] .app :is(.btn,.icon-btn,.theme-option,.account-menu-row):not(:disabled){transition:box-shadow .18s ease,transform .18s ease,border-color .18s ease}
+  html[data-finora-theme="liquid-glass"] .app :is(.btn,.icon-btn,.theme-option):hover:not(:disabled){box-shadow:0 6px 18px #345b4b25,inset 0 1px 1px var(--lg-edge);border-color:var(--lg-outline)}
+  html[data-finora-theme="liquid-glass"] .app :is(.btn,.icon-btn):active:not(:disabled){transform:scale(.98)}
+}
