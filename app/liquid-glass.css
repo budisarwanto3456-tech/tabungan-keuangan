@@ -227,3 +227,63 @@ html[data-finora-theme="liquid-glass"] .glass-splash-progress:before{content:"";
 @media(prefers-contrast:more),(prefers-reduced-transparency:reduce){
  html[data-finora-theme="liquid-glass"] .app:not(.dark),html[data-finora-theme="liquid-glass"] .app.dark{--lg-paper:var(--bg);--lg-panel:var(--bg);--lg-dock:var(--bg);--lg-edge:var(--lg-outline);background:var(--bg)}
 }
+
+/* Account rows: reserve space for icon tiles, text and trailing controls
+   independently, including linked providers, unread badges and disabled rows. */
+.app .account-layout :is(.account-menu-row,.account-info-row,.account-install){
+ display:flex;align-items:center;min-width:0;gap:10px;overflow:visible;
+}
+.app .account-layout .account-row-icon{
+ display:grid;place-items:center;flex:0 0 40px;width:40px;height:40px;
+ min-width:40px;min-height:40px;box-sizing:border-box;border-radius:12px;overflow:visible;
+}
+.app .account-layout .account-row-icon>svg{
+ display:block;flex:none;width:20px;height:20px;max-width:100%;max-height:100%;overflow:visible;
+}
+.app .account-layout :is(.account-menu-row>span:nth-child(2),.account-info-row>div,.account-install>div){
+ flex:1 1 0;min-width:0;overflow-wrap:anywhere;
+}
+.app .account-layout .account-menu-row>:is(svg,.account-switch,.settings-badge){flex-shrink:0}
+.app .account-layout .account-menu-row>svg{display:block;width:17px;height:17px;overflow:visible}
+.app .account-layout .account-install{align-items:flex-start}
+.app .account-layout .account-avatar>svg{display:block;flex:none;overflow:visible}
+.app .account-layout .account-hero-main>span>svg{flex:none;overflow:visible}
+.app .account-layout .theme-option-title>svg{flex:none;overflow:visible}
+.app .account-layout .theme-preview{
+ grid-template-rows:6px minmax(0,1fr) 15px 10px;gap:4px;
+}
+.app .account-layout .theme-preview-dock{min-height:0;padding:2px}
+.app .account-layout .theme-preview-balance{min-height:0;padding:3px 6px;gap:3px}
+.app .account-layout .theme-preview-cards i{min-height:0}
+
+/* Do not paint full-width rectangular Glass backgrounds behind edge-aligned
+   icons. Each menu tile has its own rounded, inset surface and breathing room. */
+html[data-finora-theme="liquid-glass"] .app .account-layout .account-menu-row{
+ padding:10px 9px;min-height:60px;border:1px solid transparent;border-radius:13px;
+ background:transparent;box-shadow:none;
+}
+html[data-finora-theme="liquid-glass"] .app .account-layout .account-menu-row+.account-menu-row{
+ margin-top:3px;border-top-color:transparent;
+}
+html[data-finora-theme="liquid-glass"] .app .account-layout .account-menu-row:hover:not(:disabled),
+html[data-finora-theme="liquid-glass"] .app .account-layout .account-menu-row:focus-visible{
+ background:var(--lg-panel);border-color:var(--lg-edge);box-shadow:inset 0 1px 1px var(--lg-edge);
+}
+html[data-finora-theme="liquid-glass"] .app .account-layout :is(.account-info-row,.account-install){padding-inline:10px}
+html[data-finora-theme="liquid-glass"] .app .account-layout .account-row-icon{
+ background:var(--lg-panel);border:1px solid var(--lg-edge);
+ box-shadow:0 2px 5px #152d2820,inset 0 1px 1px var(--lg-edge);color:var(--green);
+}
+html[data-finora-theme="liquid-glass"] .app .account-layout .logout-btn .account-row-icon{color:inherit}
+html[data-finora-theme="liquid-glass"] .app .bottom-nav button.active:not(.scan-tab)>span{
+ color:var(--green);background:transparent;
+}
+@media(max-width:760px){
+ .app .account-layout .account-row-icon{flex-basis:36px;width:36px;height:36px;min-width:36px;min-height:36px}
+ .app .account-layout .account-menu-row,.app .account-layout .account-info-row,.app .account-layout .account-install{gap:9px}
+ .app .bottom-nav button>span>svg{display:block;flex:none;overflow:visible}
+}
+@media(max-width:360px){
+ html[data-finora-theme="liquid-glass"] .app .account-layout .account-menu-row{padding-inline:6px;gap:7px}
+ html[data-finora-theme="liquid-glass"] .app .account-layout :is(.account-info-row,.account-install){padding-inline:7px;gap:7px}
+}
