@@ -41,7 +41,7 @@ export function LoginMethods({disabled,register}:{disabled:boolean;register:bool
  const [passkeyEnabled,setPasskeyEnabled]=useState(false);
  useEffect(()=>{try{setPasskeyEnabled(localStorage.getItem('finora-passkey-enabled')==='1')}catch{}},[]);
  const login=async(method:Provider|'passkey')=>{if(busy)return;setBusy(true);setMessage('');
-  try{if(method==='passkey'){const {options}=await request({action:'login-options'});const response=await startAuthentication({optionsJSON:options});await request({action:'login-verify',response});window.location.assign('/?authResult=signedin')}
+  try{if(method==='passkey'){const {options}=await request({action:'login-options'});const response=await startAuthentication({optionsJSON:options});await request({action:'login-verify',response});window.location.assign('/app?authResult=signedin')}
   else{const result=await request({action:'oauth-login',provider:method});redirect(result.url,method)}}catch(e){setMessage(errorText(e));setBusy(false)}};
  return <div className="auth-social">
   {!register&&passkeyEnabled&&status.passkey&&supported&&<button type="button" className="auth-demo passkey-entry" disabled={disabled||busy||loading} onClick={()=>{setMessage('');setPasskeyOpen(true)}}><Fingerprint size={23}/><span>Masuk dengan passkey<small>Face ID · Sidik jari</small></span><ArrowRight size={17}/></button>}
