@@ -45,7 +45,7 @@ async function flowUser(pool:Pool,r:NextRequest,flow:any){
  const user=await currentUser(r,pool);return user&&flow?.user_id===user.id&&flow.session_hash===sessionHash(r)?user:null;
 }
 const failure=(message='Verifikasi tidak berhasil. Coba lagi atau gunakan kata sandi.',status=400)=>{const res=json({error:message},status);flowCookie(res,'',true);return res};
-function redirectResult(origin:string,result:string){const res=NextResponse.redirect(new URL('/?authResult='+result,origin),303);res.headers.set('Cache-Control','no-store');res.headers.set('Referrer-Policy','no-referrer');flowCookie(res,'',true);return res}
+function redirectResult(origin:string,result:string){const res=NextResponse.redirect(new URL('/app?authResult='+result,origin),303);res.headers.set('Cache-Control','no-store');res.headers.set('Referrer-Policy','no-referrer');flowCookie(res,'',true);return res}
 export async function GET(r:NextRequest){
  const origin=originFor(r);
  const callback=r.nextUrl.searchParams.has('code')||r.nextUrl.searchParams.has('state')||r.nextUrl.searchParams.has('error');
