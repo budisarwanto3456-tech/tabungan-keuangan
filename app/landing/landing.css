@@ -633,10 +633,10 @@
 .fl-story[data-enhanced=true] .fl-story-visual{opacity:.72;transform:scale(.98)}
 .fl-story[data-enhanced=true] .fl-story-step.is-active .fl-story-visual{opacity:1;transform:scale(1)}
 .fl-story-visual .fl-scan-frame{height:clamp(160px,23vw,270px);background:radial-gradient(ellipse at 50% 50%,#30432a,#132019 70%)}
-.fl-story-receipt{height:83%;width:auto;max-width:82%;object-fit:contain;display:block;transform:rotate(-6deg);filter:drop-shadow(3px 8px 8px #0005)}
+.fl-story-receipt{position:absolute;top:9%;left:50%;height:82%;width:auto;max-width:72%;max-height:82%;object-fit:contain;display:block;transform:translateX(-50%) rotate(-6deg);filter:drop-shadow(3px 8px 8px #0005)}
 .fl-story[data-in-view=true] .fl-story-step.is-active .fl-story-receipt{animation:fl-story-receipt-hover 4.4s ease-in-out infinite}
 .fl-story[data-in-view=true] .fl-story-step-0.is-active .fl-story-metric{animation:fl-story-scan-result .8s cubic-bezier(.2,1.35,.45,1) both,fl-story-float 4.2s .8s ease-in-out infinite}
-@keyframes fl-story-receipt-hover{0%,100%{transform:translateY(0) rotate(-6deg)}50%{transform:translateY(-3px) rotate(-3deg)}}
+@keyframes fl-story-receipt-hover{0%,100%{transform:translate(-50%,0) rotate(-6deg)}50%{transform:translate(-50%,-3px) rotate(-3deg)}}
 @keyframes fl-story-scan-result{from{opacity:.3;transform:translateY(9px) scale(.95)}to{opacity:1;transform:translateY(0) scale(1)}}
 @media(max-width:900px){
  .fl-story-heading h2{font-size:clamp(32px,4.7vw,44px)}
@@ -675,6 +675,6 @@
  .fl-story-copy-item p{font-size:12px}
 }
 @media(prefers-reduced-motion:reduce){
- .fl-story-receipt{animation:none!important;transform:rotate(-6deg)}
+ .fl-story-receipt{animation:none!important;transform:translateX(-50%) rotate(-6deg)}
  .fl-story[data-enhanced=true] .fl-story-steps{padding-top:0}
 }
