@@ -1,7 +1,8 @@
 // Local browser smoke using synthetic API responses only; never hits production.
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
-import {chromium} from 'playwright';
+import {pathToFileURL} from 'node:url';
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(process.env.PLAYWRIGHT_MODULE).href:'playwright');
 import {mkdir} from 'node:fs/promises';
 const base='http://127.0.0.1:3100';
 const server=spawn(process.execPath,['node_modules/next/dist/bin/next','start','--hostname','127.0.0.1','--port','3100'],{stdio:'inherit',env:{...process.env,DATABASE_URL:''}});

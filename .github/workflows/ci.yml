@@ -2,7 +2,7 @@ name: Build
 on: [push, pull_request]
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
     - uses: actions/checkout@v4
     - uses: actions/setup-node@v4
@@ -20,9 +20,10 @@ jobs:
     - run: node --experimental-strip-types --test scripts/test-email-otp.mjs
     - run: npm run build
     - name: Install browser test runner (CI only)
-      run: npm install --no-save --package-lock=false playwright@1.55.0
-    - run: npx playwright install --with-deps chromium
-    - run: node scripts/test-ui-p2.mjs
+      run: npm install --prefix "$RUNNER_TEMP/finora-ui" --no-save --package-lock=false playwright@1.55.0
+    - run: |
+        "$RUNNER_TEMP/finora-ui/node_modules/.bin/playwright" install --with-deps chromium
+    - run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/finora-ui/node_modules/playwright/index.mjs" node scripts/test-ui-p2.mjs
     - uses: actions/upload-artifact@v4
       if: always()
       with:
