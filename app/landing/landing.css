@@ -495,17 +495,42 @@
 .fl-story-visual .fl-goals-demo strong,.fl-story-visual .fl-goals-demo b{font-size:13px}
 .fl-story-visual .fl-goals-demo i{height:7px}
 .fl-story-insight-art{width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:20px;box-shadow:0 15px 35px #28421220}
-/* Rail determines scroll distance; only one card is visible in the sticky stage. */
-.fl-story[data-enhanced=true]{display:grid;grid-template-columns:minmax(0,1fr);align-items:start}
+/* A scroll-driven deck: the real neighboring cards peek through frosted
+   white edges. The active card keeps its original size and remains readable. */
+.fl-story[data-enhanced=true]{--story-position:0;--story-gap:clamp(9px,2vw,18px);--story-peek:60px;--story-pitch:calc(var(--story-scene-height,500px) + var(--story-gap));display:grid;grid-template-columns:minmax(0,1fr);align-items:start}
 .fl-story[data-enhanced=true] .fl-story-stage,.fl-story-rail{grid-area:1/1}
-.fl-story[data-enhanced=true] .fl-story-stage{position:sticky;top:max(14px,calc((100svh - var(--story-scene-height,500px))/2));z-index:2;gap:0;align-items:stretch;isolation:isolate}
-.fl-story[data-enhanced=true] .fl-story-step{grid-area:1/1;opacity:0;visibility:hidden;pointer-events:none;transform:translateY(12px) scale(.99);transition:opacity .43s ease,transform .48s cubic-bezier(.2,.75,.25,1),visibility 0s linear .48s}
-.fl-story[data-enhanced=true] .fl-story-step[data-direction=before]{transform:translateY(-12px) scale(.99)}
-.fl-story[data-enhanced=true] .fl-story-step.is-active{visibility:visible;opacity:1;transform:none;pointer-events:auto;transition:opacity .43s ease,transform .48s cubic-bezier(.2,.75,.25,1),visibility 0s;z-index:1}
-.fl-story[data-enhanced=true] .fl-story-step .fl-story-scene-copy,.fl-story[data-enhanced=true] .fl-story-step .fl-story-visual{filter:blur(5px);transition:filter .4s ease}
-.fl-story[data-enhanced=true] .fl-story-step.is-active .fl-story-scene-copy,.fl-story[data-enhanced=true] .fl-story-step.is-active .fl-story-visual{filter:none}
-.fl-story-rail{pointer-events:none}
-.fl-story-slot{min-height:max(335px,var(--story-scene-height,500px));scroll-margin-top:max(14px,calc((100svh - var(--story-scene-height,500px))/2))}
+.fl-story[data-enhanced=true] .fl-story-stage{
+ position:sticky;top:max(6px,calc((100svh - var(--story-scene-height,500px) - 2 * var(--story-peek))/2));
+ z-index:2;gap:0;align-items:stretch;isolation:isolate;overflow:hidden;
+ padding:var(--story-peek) 5px;margin-inline:-5px;
+ -webkit-mask-image:linear-gradient(to bottom,transparent 0%,#0009 calc(var(--story-peek)*.42),#000 var(--story-peek),#000 calc(100% - var(--story-peek)),#0009 calc(100% - var(--story-peek)*.42),transparent 100%);
+ mask-image:linear-gradient(to bottom,transparent 0%,#0009 calc(var(--story-peek)*.42),#000 var(--story-peek),#000 calc(100% - var(--story-peek)),#0009 calc(100% - var(--story-peek)*.42),transparent 100%);
+}
+.fl-story[data-enhanced=true] .fl-story-step{
+ grid-area:1/1;opacity:var(--story-card-opacity,.79);visibility:visible;pointer-events:none;
+ transform:translate3d(0,calc((var(--story-card-index,0) - var(--story-position))*var(--story-pitch)),0) scaleX(var(--story-card-scale,.965));
+ transition:none;will-change:transform;z-index:1;
+}
+.fl-story[data-enhanced=true] .fl-story-step.is-active{z-index:2;pointer-events:auto;opacity:var(--story-card-opacity,1)}
+.fl-story[data-enhanced=true] .fl-story-step .fl-story-scene-copy,.fl-story[data-enhanced=true] .fl-story-step .fl-story-visual{filter:blur(var(--story-card-blur,3.2px))}
+.fl-story[data-enhanced=true] .fl-story-step.is-active .fl-story-scene-copy,.fl-story[data-enhanced=true] .fl-story-step.is-active .fl-story-visual{filter:blur(var(--story-card-blur,0px))}
+.fl-story[data-enhanced=true] .fl-story-step:after{
+ content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+ background:linear-gradient(to bottom,#fff4,transparent 25%,transparent 75%,#fff5);
+ opacity:1;z-index:3;
+}
+.fl-story[data-enhanced=true] .fl-story-step.is-active:after{opacity:0}
+/* Bookend slivers are decoration, not duplicated feature content. They give the
+   first and last state the same visual depth without creating a false loop. */
+.fl-story[data-enhanced=true] .fl-story-stage::before,.fl-story[data-enhanced=true] .fl-story-stage::after{
+ content:"";grid-area:1/1;pointer-events:none;z-index:0;border:1px solid #e5ecdF;border-radius:32px;
+ background:linear-gradient(135deg,#ffffff 12%,#eef6e8 58%,#def0cc);box-shadow:0 10px 28px #283d1210;
+ transform:translate3d(0,calc((var(--story-bookend-index) - var(--story-position))*var(--story-pitch)),0) scaleX(.955);opacity:.64;
+}
+.fl-story[data-enhanced=true] .fl-story-stage::before{--story-bookend-index:-1}
+.fl-story[data-enhanced=true] .fl-story-stage::after{--story-bookend-index:5}
+.fl-story-rail{pointer-events:none;padding-block:var(--story-peek)}
+.fl-story-slot{min-height:max(335px,var(--story-scene-height,500px));scroll-margin-top:max(6px,calc((100svh - var(--story-scene-height,500px))/2))}
 /* Pause all decorative motion outside of the active scene. */
 .fl-story-step .fl-scan-line,.fl-story-step .fl-wallet-card:after{animation:none}
 .fl-story[data-in-view=true] .fl-story-step.is-active .fl-scan-line{animation:fl-story-sweep 2.9s ease-in-out infinite}
@@ -567,3 +592,4 @@
 @media(prefers-reduced-motion:reduce){
  .fl-story *, .fl-story *:after{animation:none!important;transition:none!important}
 }
+
