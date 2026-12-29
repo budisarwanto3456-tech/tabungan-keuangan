@@ -8,16 +8,16 @@ self.addEventListener('fetch',event=>{const url=new URL(event.request.url);if(ev
 self.addEventListener('push',event=>{
  let message;try{const m=event.data?.json();if(m&&typeof m.title==='string'&&typeof m.body==='string'&&typeof m.tag==='string')message=m}catch{}
  event.waitUntil(Promise.all([
- self.registration.showNotification(message?'Finora · '+message.title:'Finora · Pengingat keuangan',{body:message?message.body:'Ada notifikasi baru. Buka Finora untuk membaca detail.',icon:'/brand/logo-192.png',badge:'/brand/favicon.png',tag:message?'finora-'+message.tag:'finora-inbox',renotify:!message,data:{url:'/?notifications=1'}}),
+ self.registration.showNotification(message?'Finora · '+message.title:'Finora · Pengingat keuangan',{body:message?message.body:'Ada notifikasi baru. Buka Finora untuk membaca detail.',icon:'/brand/logo-192.png',badge:'/brand/favicon.png',tag:message?'finora-'+message.tag:'finora-inbox',renotify:!message,data:{url:'/app?notifications=1'}}),
  self.clients.matchAll({type:'window',includeUncontrolled:true}).then(clients=>clients.forEach(client=>client.postMessage({type:'finora-notification'})))
  ]))
 });
 self.addEventListener('notificationclick',event=>{
  event.notification.close();
  event.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(async clients=>{
- const client=clients.find(c=>{const url=new URL(c.url);return url.origin===self.location.origin&&url.pathname==='/' });
+ const client=clients.find(c=>{const url=new URL(c.url);return url.origin===self.location.origin&&(url.pathname==='/app'||url.pathname==='/app/') });
  if(client){await client.focus();client.postMessage({type:'finora-open-notifications'});return}
- await self.clients.openWindow('/?notifications=1')
+ await self.clients.openWindow('/app?notifications=1')
  }))
 });
 
