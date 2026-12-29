@@ -20,7 +20,7 @@ self.addEventListener('fetch',event=>{
  const req=event.request,url=new URL(req.url);
  if(req.method!=='GET'||url.origin!==self.location.origin||req.headers.has('range')||req.headers.has('RSC'))return;
  if(req.mode==='navigate'){
-  event.respondWith(fetch(req).catch(async()=>{try{const offline=await (await caches.open(BRAND)).match('/offline.html');if(offline)return offline}catch{}return new Response('Finora memerlukan koneksi internet.',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}})}));
+  event.respondWith(fetch(req,{cache:'no-store'}).catch(async()=>{try{const offline=await (await caches.open(BRAND)).match('/offline.html');if(offline)return offline}catch{}return new Response('Finora memerlukan koneksi internet.',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}})}));
   return;
  }
  if(BRAND_FILES.includes(url.pathname)&&!url.search){

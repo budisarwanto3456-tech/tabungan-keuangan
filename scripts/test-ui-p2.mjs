@@ -1,6 +1,7 @@
 // Local browser smoke using synthetic API responses only; never hits production.
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
+import {once} from 'node:events';
 import {pathToFileURL} from 'node:url';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(process.env.PLAYWRIGHT_MODULE).href:'playwright');
 import {mkdir} from 'node:fs/promises';
@@ -92,7 +93,8 @@ try{
  await pwa.evaluate(()=>fetch('/api/auth',{cache:'no-store'}));
  const keys=await pwa.evaluate(async()=>Promise.all((await caches.keys()).map(async name=>(await (await caches.open(name)).keys()).map(r=>new URL(r.url).pathname))));
  assert(!keys.flat().some(path=>path.startsWith('/api/')||path==='/app'),'Private responses must not be cached');
- await pwaContext.setOffline(true);await pwa.goto(base+'/app');
+ // Disconnect the real local origin; browser offline emulation may not reach the worker.
+ const stopped=once(server,'exit');server.kill('SIGTERM');await stopped;await pwa.goto(base+'/app');
  await pwa.getByRole('heading',{name:'Koneksi terputus'}).waitFor();
  await pwaContext.close();console.log('P3 Chromium service-worker cache and offline fallback PASS');
 }finally{await browser?.close();server.kill('SIGTERM')}
