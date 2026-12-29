@@ -1,8 +1,45 @@
-// Cache no financial data, API calls, authenticated pages or receipt images.
-const CACHE='finora-brand-v1';
-self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(['/brand/logo-192.png','/brand/logo-512.png','/offline.html'])));self.skipWaiting()});
-self.addEventListener('activate',event=>event.waitUntil(Promise.all([self.clients.claim(),caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('finora-brand-')&&k!==CACHE).map(k=>caches.delete(k))))])));
-self.addEventListener('fetch',event=>{const url=new URL(event.request.url);if(event.request.method!=='GET'||url.origin!==self.location.origin)return;if(event.request.mode==='navigate'){event.respondWith(fetch(event.request).catch(()=>caches.match('/offline.html')));return}if(url.pathname.startsWith('/brand/'))event.respondWith(caches.match(event.request).then(hit=>hit||fetch(event.request)))});
+// Only public, immutable build assets are cached. No accounts, API, HTML,
+ // RSC responses, uploads, receipts, OCR workers or private financial data.
+const BRAND='finora-brand-v2';
+const STATIC='finora-static-v1';
+const MAX_STATIC=80;
+const BRAND_FILES=['/brand/logo-192.png','/brand/logo-512.png','/offline.html'];
+const immutableAsset=url=>!url.search&&/^\/_next\/static\/(?:chunks|css|media)\/(?:[^/]+\/)*[^/]*[a-f0-9]{8,}[^/]*\.(?:js|css|woff2?|ttf|otf)$/i.test(url.pathname);
+const storable=r=>r.status===200&&r.type==='basic'&&!r.redirected&&/\bimmutable\b/i.test(r.headers.get('cache-control')||'')&&!/\b(?:private|no-store|no-cache)\b/i.test(r.headers.get('cache-control')||'')&&/^(?:text\/css|(?:application|text)\/(?:javascript|x-javascript)|font\/|application\/(?:font-woff|octet-stream))/i.test(r.headers.get('content-type')||'');
+let trimQueue=Promise.resolve();
+async function remember(cache,req,response){
+ try{
+  await cache.put(req,response);
+  trimQueue=trimQueue.catch(()=>{}).then(async()=>{const keys=await cache.keys();for(const key of keys.slice(0,Math.max(0,keys.length-MAX_STATIC)))await cache.delete(key)});
+  await trimQueue;
+ }catch{/* Quota or unavailable cache must never prevent rendering. */}
+}
+self.addEventListener('install',event=>{event.waitUntil(caches.open(BRAND).then(cache=>cache.addAll(BRAND_FILES)).then(()=>self.skipWaiting()))});
+self.addEventListener('activate',event=>event.waitUntil(Promise.all([self.clients.claim(),caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('finora-brand-')&&k!==BRAND||k.startsWith('finora-static-')&&k!==STATIC).map(k=>caches.delete(k))))])));
+self.addEventListener('fetch',event=>{
+ const req=event.request,url=new URL(req.url);
+ if(req.method!=='GET'||url.origin!==self.location.origin||req.headers.has('range')||req.headers.has('RSC'))return;
+ if(req.mode==='navigate'){
+  event.respondWith(fetch(req).catch(async()=>{try{const offline=await (await caches.open(BRAND)).match('/offline.html');if(offline)return offline}catch{}return new Response('Finora memerlukan koneksi internet.',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}})}));
+  return;
+ }
+ if(BRAND_FILES.includes(url.pathname)&&!url.search){
+  event.respondWith((async()=>{try{const hit=await (await caches.open(BRAND)).match(req);if(hit)return hit}catch{}return fetch(req)})());return;
+ }
+ if(!immutableAsset(url))return;
+ // Register a lifetime promise synchronously; do not block the response on
+ // storing the copy, and continue network-only if Cache Storage is unavailable.
+ let finish;event.waitUntil(new Promise(resolve=>{finish=resolve}));
+ event.respondWith((async()=>{
+  let saving=false;
+  try{
+   let cache;try{cache=await caches.open(STATIC);const hit=await cache.match(req);if(hit)return hit}catch{}
+   const response=await fetch(req);
+   if(cache&&storable(response)){const copy=response.clone();saving=true;void remember(cache,req,copy).finally(finish)}
+   return response;
+  }finally{if(!saving)finish()}
+ })());
+});
 
 // Details are delivered only to devices that opted in; the browser decrypts Web Push.
 self.addEventListener('push',event=>{
@@ -24,3 +61,4 @@ self.addEventListener('notificationclick',event=>{
 
 // Recovery runs only in an authenticated app window, never silently for a logged-out user.
 self.addEventListener('pushsubscriptionchange',event=>{event.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(clients=>clients.forEach(client=>client.postMessage({type:'finora-push-changed'}))))});
+

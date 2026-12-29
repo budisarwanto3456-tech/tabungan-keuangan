@@ -1,0 +1,15 @@
+/* Preserve Finora's colors while reducing expensive full-screen compositing. */
+.splash-static-logo{width:84px;height:84px;object-fit:contain;border-radius:20px}
+html[data-finora-theme="liquid-glass"] .app::before{animation-duration:32s}
+@media(max-width:1020px),(pointer:coarse){
+ html[data-finora-theme="liquid-glass"] .app::before{animation:none;transform:none;opacity:.72}
+ html[data-finora-theme="liquid-glass"] .app :is(.bottom-nav,.topbar,.sidebar,.modal,.modal-backdrop,.finora-action-card){-webkit-backdrop-filter:none;backdrop-filter:none}
+}
+@media(prefers-reduced-motion:reduce),(prefers-reduced-transparency:reduce){
+ html[data-finora-theme="liquid-glass"] .app::before{animation:none;transform:none}
+}
+html[data-finora-background="true"] .app::before,
+html[data-finora-background="true"] .app .wallet-sheen::after,
+html[data-finora-background="true"] .money-loader *,
+html[data-finora-background="true"] .app .voice-wave i,
+html[data-finora-background="true"] .app .scanner-overlay i{animation-play-state:paused!important}
