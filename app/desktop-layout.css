@@ -1,0 +1,81 @@
+/* Scan and accounts: use actual workspace width, preserve the phone deck. */
+@media(min-width:761px){
+ .app .content>.scan-page{
+  display:grid;width:100%;max-width:none;min-width:0;
+  grid-template-columns:minmax(0,1fr);
+  grid-template-areas:"receipt" "voice" "manual";
+  align-items:start;align-content:start;gap:18px;margin:0 0 24px;
+ }
+ .app .scan-page>:nth-child(1){grid-area:receipt}
+ .app .scan-page>:nth-child(2){grid-area:voice}
+ .app .scan-page>.scan-manual-card{grid-area:manual}
+ .app .scan-page>.card{min-width:0;min-height:0;margin:0;padding:clamp(19px,1.7vw,28px);align-self:start}
+ .app .scan-page .scan-title h3,.app .scan-page .scan-manual-card .card-head h3{font-size:clamp(18px,1.35vw,22px);line-height:1.3}
+ .app .scan-page .scan-title p{font-size:13px;line-height:1.5}
+ .app .scan-page .ocr-source-grid{gap:14px;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .app .scan-page .scanner-v2 .ocr-source-grid .ocr-upload{min-height:clamp(118px,11vw,170px);gap:8px;padding:18px 12px}
+ .app .scan-page .ocr-source-grid .ocr-upload strong{font-size:15px}
+ .app .scan-page .ocr-source-grid .ocr-upload small{font-size:12px}
+ .app .scan-page .scan-privacy{font-size:12px;line-height:1.55}
+ .app .scan-page .scan-preview{height:clamp(240px,25vw,380px)}
+ .app .scan-page .voice-stage{padding:20px 14px;gap:8px}
+ .app .scan-page .voice-stage strong{font-size:15px}
+ .app .scan-page .voice-stage small{font-size:13px}
+ .app .scan-page .voice-input textarea{width:100%;min-width:0;min-height:86px;resize:vertical;font-size:14px}
+ .app .scan-page .voice-paste{min-height:42px}
+ .app .scan-page .scan-main{min-height:46px}
+ .app .scan-page .voice-card .note{font-size:12px;line-height:1.55}
+ .app .scan-page .scan-manual-card .card-head{margin-bottom:14px}
+ .app .scan-page .manual-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,132px),1fr));gap:10px}
+ .app .scan-page .manual-actions .btn{min-width:0;min-height:46px;justify-content:center;padding:10px 9px;white-space:normal;text-align:center}
+ .app .scan-page .manual-actions .btn svg{flex:none}
+
+ /* Maximum three comfortable landscape cards, then wrap.
+    The amount gets a full-width row instead of competing with the Finora logo. */
+ .app .wallet-desktop{
+  display:grid;min-width:0;width:100%;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,max(300px,calc((100% - 36px)/3))),1fr));
+  gap:18px;align-items:stretch;
+ }
+ .app .wallet-desktop .wallet-card{
+  container-type:inline-size;min-width:0;min-height:224px;aspect-ratio:1.62;
+  padding:clamp(17px,1.45vw,24px);gap:13px;
+  contain-intrinsic-size:auto 240px;
+ }
+ .app .wallet-desktop .wallet-top{align-items:flex-start;gap:12px;min-width:0}
+ .app .wallet-desktop .wallet-brand{flex:1;min-width:0;gap:10px}
+ .app .wallet-desktop .wallet-brand>div{min-width:0}
+ .app .wallet-desktop .wallet-brand strong{font-size:clamp(17px,1.25vw,20px);line-height:1.22;overflow-wrap:anywhere}
+ .app .wallet-desktop .wallet-brand small,.app .wallet-desktop .wallet-bottom small{font-size:12px;line-height:1.38}
+ .app .wallet-desktop .wallet-top .actions{flex:none;gap:6px}
+ .app .wallet-desktop .wallet-top .actions button{width:30px;height:30px;display:grid;place-items:center;padding:0}
+ .app .wallet-desktop .wallet-chip-row{gap:8px}
+ .app .wallet-desktop .wallet-bottom{
+  display:grid;grid-template-columns:minmax(0,1fr) 32px;
+  grid-template-rows:auto auto auto;gap:3px 10px;align-items:end;
+  min-width:0;margin-top:auto;
+ }
+ .app .wallet-desktop .wallet-bottom>div{display:contents}
+ .app .wallet-desktop .wallet-bottom>div>small:first-child{grid-row:1;grid-column:1/-1}
+ .app .wallet-desktop .wallet-bottom h2{
+  grid-row:2;grid-column:1/-1;min-width:0;margin:2px 0 4px;
+  font-size:clamp(15px,calc(150cqi / var(--wallet-balance-length,12)),32px);
+  letter-spacing:-.04em;line-height:1.15;white-space:nowrap;overflow-wrap:normal;word-break:normal;
+  font-variant-numeric:tabular-nums;
+ }
+ .app .wallet-desktop .wallet-bottom>div>small:last-child{grid-row:3;grid-column:1;overflow-wrap:anywhere}
+ .app .wallet-desktop .wallet-bottom>img{grid-row:3;grid-column:2;align-self:end;justify-self:end;width:32px;height:32px}
+}
+@media(min-width:1000px){
+ .app .content>.scan-page{
+  grid-template-columns:minmax(0,1fr) minmax(0,1.03fr);
+  grid-template-rows:max-content 1fr;
+  grid-template-areas:"receipt voice" "manual voice";
+  gap:18px;
+ }
+}
+@media(min-width:1440px){
+ .app .content>.scan-page{gap:22px}
+ .app .scan-page .voice-stage{padding:22px 16px}
+ .app .wallet-desktop{gap:18px}
+}

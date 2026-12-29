@@ -9,6 +9,7 @@ import './feature-icons.css';
 import './transaction-art.css';
 import './auth-recovery.css';
 import './liquid-glass.css';
+import './desktop-layout.css';
 import {ThemeProvider} from './theme-preference';
 import type {Metadata,Viewport} from 'next';
 import {PwaRegistration} from './pwa';
