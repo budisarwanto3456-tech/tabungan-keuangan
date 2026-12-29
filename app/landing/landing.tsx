@@ -1,5 +1,5 @@
 'use client';
-import {useEffect,useRef,useState,type RefObject,type ReactNode} from 'react';
+import {useEffect,useRef,useState,type RefObject,type ReactNode,type CSSProperties} from 'react';
 import {ArrowDownLeft,ArrowUpRight,ArrowRight,Wallet,ScanLine,Mic,ChartNoAxesCombined,Target,ShieldCheck,CalendarDays,ChevronDown,Check,Smartphone,Menu,X,Layers3,TrendingUp,Eye,ArrowLeftRight,Plus,Bell,Home,UserRound,ReceiptText,Signal,Wifi,BatteryFull} from 'lucide-react';
 
 type Language='id'|'en';
@@ -89,22 +89,42 @@ function FeatureStory({t,lang}:{t:typeof copy[Language];lang:Language}){
  useEffect(()=>{
   const root=story.current,display=stage.current;if(!root||!display)return;
   const reduce=window.matchMedia('(prefers-reduced-motion: reduce)');
-  let frame=0,inRange=true,last=0,enabled=false;
+  let frame=0,inRange=true,last=0,enabled=false,sceneHeight=0;
+  const clamp=(n:number,min=0,max=1)=>Math.min(max,Math.max(min,n));
+  const smooth=(n:number)=>n*n*(3-2*n);
   const measure=()=>{
    frame=0;if(!inRange||document.hidden)return;
    const items=Array.from(root.querySelectorAll<HTMLElement>(enabled?'.fl-story-slot':'.fl-story-step'));
    if(!items.length)return;
    const target=window.innerHeight*.5;
    let closest=0,distance=Infinity;
-   for(let i=0;i<items.length;i++){const r=items[i].getBoundingClientRect();const delta=Math.abs(r.top+r.height*.5-target);if(delta<distance){distance=delta;closest=i}}
+   const centers=items.map(item=>{const r=item.getBoundingClientRect();return r.top+r.height*.5});
+   for(let i=0;i<centers.length;i++){const delta=Math.abs(centers[i]-target);if(delta<distance){distance=delta;closest=i}}
    if(closest!==last){last=closest;setActive(closest)}
+   if(!enabled||!sceneHeight)return;
+   // Native page scrolling drives the actual cards. Hold a readable center pose
+   // around each slot, then smoothly slide the preceding/following card past it.
+   const stride=centers.length>1?centers[1]-centers[0]:sceneHeight;
+   const raw=clamp((target-centers[0])/Math.max(stride,1),0,items.length-1);
+   const index=Math.floor(raw),fraction=raw-index;
+   const position=index+smooth(clamp((fraction-.23)/.54));
+   root.style.setProperty('--story-position',String(position));
+   display.querySelectorAll<HTMLElement>('.fl-story-step').forEach((card,i)=>{
+    const d=clamp(Math.abs(i-position));
+    card.style.setProperty('--story-card-blur', (d*3.2).toFixed(2)+'px');
+    card.style.setProperty('--story-card-opacity',(1-d*.21).toFixed(3));
+    card.style.setProperty('--story-card-scale',(1-d*.035).toFixed(4));
+   });
   };
   const schedule=()=>{if(!frame&&inRange&&!document.hidden)frame=requestAnimationFrame(measure)};
   const updateSize=()=>{
    const cards=Array.from(display.querySelectorAll<HTMLElement>('.fl-story-step'));
    const height=Math.max(0,...cards.map(card=>card.offsetHeight));
-   if(height){root.style.setProperty('--story-scene-height',height+'px')}
-   const next=!reduce.matches&&height>0&&height<=window.innerHeight-28;
+   if(height){sceneHeight=height;root.style.setProperty('--story-scene-height',height+'px')}
+   const peek=Math.max(0,Math.min(76,Math.floor((window.innerHeight-height-12)/2)));
+   root.style.setProperty('--story-peek',peek+'px');
+   // Keep all copy accessible on short viewports or with reduced motion.
+   const next=!reduce.matches&&height>0&&peek>=25;
    if(enabled!==next){enabled=next;setEnhanced(next)}
    schedule();
   };
@@ -128,7 +148,7 @@ function FeatureStory({t,lang}:{t:typeof copy[Language];lang:Language}){
   <header className="fl-story-heading"><h2>{t.featuresTitle}</h2><p>{t.featuresText}</p></header>
   <div className="fl-story" ref={story} data-enhanced={enhanced}>
    <div className="fl-story-stage" ref={stage}>
-    {t.features.map(([title,description],i)=>{const Icon=featureIcons[i],detail=details[i];return <article key={i} id={enhanced?undefined:featureIds[i]} className={'fl-story-step fl-story-step-'+i+(active===i?' is-active':'')} data-direction={i<active?'before':i>active?'after':'current'} aria-hidden={enhanced&&i!==active?true:undefined}>
+    {t.features.map(([title,description],i)=>{const Icon=featureIcons[i],detail=details[i];return <article key={i} id={enhanced?undefined:featureIds[i]} className={'fl-story-step fl-story-step-'+i+(active===i?' is-active':'')} data-direction={i<active?'before':i>active?'after':'current'} style={{'--story-card-index':i} as CSSProperties} aria-hidden={enhanced&&i!==active?true:undefined}>
      <div className="fl-story-glow" aria-hidden="true"/><div className="fl-story-orbits" aria-hidden="true"/>
      <div className="fl-story-scene-copy"><span className="fl-feature-icon"><Icon size={28}/></span><h3>{title}</h3><p>{description}</p><div className="fl-story-tags">{detail.tags.map(tag=><span key={tag}>{tag}</span>)}</div></div>
      <div className="fl-story-visual" aria-label={title}>
@@ -249,4 +269,5 @@ export default function Landing(){
  <footer className="fl-end-footer"><div className="fl-container fl-end-content"><div className="fl-end-grid"><div className="fl-end-brand"><Logo/><p>{lang==='id'?'Satu tempat untuk mencatat, memahami, dan merencanakan keuangan pribadi.':'One place to record, understand, and plan your personal finances.'}</p><a className="fl-end-open" href="/app">{t.open}<ArrowUpRight size={15}/></a></div><nav className="fl-end-column" aria-label={lang==='id'?'Pencatatan':'Recording'}><h3>{lang==='id'?'Pencatatan':'Recording'}</h3><a href="#feature-accounts">{t.accounts}</a><a href="#feature-capture">{t.receipt}</a><a href="#feature-capture">{t.voice}</a><a href="#feature-cashflow">{t.cashflow}</a></nav><nav className="fl-end-column" aria-label={lang==='id'?'Perencanaan':'Planning'}><h3>{lang==='id'?'Perencanaan':'Planning'}</h3><a href="#feature-goals">{t.saving}</a><a href="#feature-goals">{lang==='id'?'Anggaran & wishlist':'Budgets & wishlist'}</a><a href="#feature-insight">Smart Insight</a><a href="#features">{lang==='id'?'Semua fitur':'All features'}</a></nav><nav className="fl-end-column" aria-label={lang==='id'?'Tentang Finora':'About Finora'}><h3>{lang==='id'?'Tentang Finora':'About Finora'}</h3><a href="#how">{t.nav[1]}</a><a href="#faq">FAQ</a><a href="#privacy">{lang==='id'?'Privasi & keamanan':'Privacy & security'}</a><a href="#top">{lang==='id'?'Kembali ke atas':'Back to top'}</a></nav></div><div className="fl-end-bottom"><small>© 2026 Finora. {lang==='id'?'Hak cipta dilindungi.':'All rights reserved.'}</small><div className="fl-end-legal"><a href="#privacy">{lang==='id'?'Privasi & keamanan':'Privacy & security'}</a><a href="#faq">{lang==='id'?'Bantuan':'Help'}</a></div><div className="fl-end-language"><span>{t.language}</span><div className="fl-language" aria-label={lang==='id'?'Bahasa footer':'Footer language'}><button type="button" aria-pressed={lang==='id'} onClick={()=>changeLang('id')}>ID</button><button type="button" aria-pressed={lang==='en'} onClick={()=>changeLang('en')}>EN</button></div></div></div><p className="fl-end-disclaimer">{t.footer}</p></div><div className="fl-end-wordmark" aria-hidden="true">finora<span>.</span></div></footer>
  </div>
 }
+
 
