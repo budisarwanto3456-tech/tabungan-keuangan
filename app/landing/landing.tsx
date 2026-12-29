@@ -91,10 +91,28 @@ function useLandingMotion(root:RefObject<HTMLDivElement|null>){
   const el=root.current;if(!el)return;
   const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
   const wide=window.matchMedia('(min-width: 801px) and (hover: hover) and (pointer: fine)');
-  const hero=el.querySelector<HTMLElement>('.fl-hero');let active=false,frame=0;
-  const render=()=>{frame=0;if(!hero||!active||motion.matches||!wide.matches||document.hidden)return;const box=hero.getBoundingClientRect();const y=Math.max(0,Math.min(45,-box.top*.11));hero.style.setProperty('--fl-parallax',y+'px')};
-  const schedule=()=>{if(active&&!motion.matches&&wide.matches&&!document.hidden&&!frame)frame=requestAnimationFrame(render)};
-  const reset=()=>{if(motion.matches||!wide.matches){hero?.style.removeProperty('--fl-parallax')}else schedule()};
+  const hero=el.querySelector<HTMLElement>('.fl-hero');let active=true,frame=0;
+  const resetPhone=()=>{for(const property of ['--fl-phone-tilt','--fl-phone-turn','--fl-phone-lift','--fl-float-lift','--fl-income-lift'])hero?.style.removeProperty(property)};
+  const render=()=>{
+    frame=0;if(!hero||!active||motion.matches||document.hidden)return;
+    // The phone follows page scroll on touch and desktop, in both directions.
+    const distance=Math.min(360,Math.max(180,window.innerHeight*.43));
+    const progress=Math.max(0,Math.min(1,window.scrollY/distance));
+    const ease=progress*progress*(3-2*progress);
+    const rest=1-ease;
+    hero.style.setProperty('--fl-phone-tilt',`${66*rest}deg`);
+    hero.style.setProperty('--fl-phone-turn',`${-10*rest}deg`);
+    hero.style.setProperty('--fl-phone-lift',`${-106*rest}px`);
+    hero.style.setProperty('--fl-float-lift',`${-85*rest}px`);
+    hero.style.setProperty('--fl-income-lift',`${-125*rest}px`);
+    if(wide.matches){const box=hero.getBoundingClientRect();hero.style.setProperty('--fl-parallax',Math.max(0,Math.min(45,-box.top*.11))+'px')}
+    else hero.style.removeProperty('--fl-parallax');
+  };
+  const schedule=()=>{if(active&&!motion.matches&&!document.hidden&&!frame)frame=requestAnimationFrame(render)};
+  const reset=()=>{
+    if(motion.matches){resetPhone();hero?.style.removeProperty('--fl-parallax')}
+    else {if(!wide.matches)hero?.style.removeProperty('--fl-parallax');schedule()}
+  };
   const updateVisibility=()=>{el.classList.toggle('fl-page-hidden',document.hidden);if(!document.hidden)schedule()};
   const selector='.fl-hero,.fl-overview,.fl-section-heading,.fl-feature,.fl-step-grid article,.fl-security,.fl-final,.fl-motion-showcase,.fl-end-wordmark,.fl-end-grid';
   const elements=Array.from(el.querySelectorAll<HTMLElement>(selector));
@@ -102,7 +120,7 @@ function useLandingMotion(root:RefObject<HTMLDivElement|null>){
   if(observer)elements.forEach(node=>observer.observe(node));else elements.forEach(node=>node.classList.add('fl-in-view','fl-revealed'));
   window.addEventListener('scroll',schedule,{passive:true});window.addEventListener('resize',reset,{passive:true});
   motion.addEventListener('change',reset);wide.addEventListener('change',reset);document.addEventListener('visibilitychange',updateVisibility);updateVisibility();
-  return()=>{observer?.disconnect();window.removeEventListener('scroll',schedule);window.removeEventListener('resize',reset);motion.removeEventListener('change',reset);wide.removeEventListener('change',reset);document.removeEventListener('visibilitychange',updateVisibility);if(frame)cancelAnimationFrame(frame)};
+  return()=>{observer?.disconnect();window.removeEventListener('scroll',schedule);window.removeEventListener('resize',reset);motion.removeEventListener('change',reset);wide.removeEventListener('change',reset);document.removeEventListener('visibilitychange',updateVisibility);if(frame)cancelAnimationFrame(frame);resetPhone();hero?.style.removeProperty('--fl-parallax')};
  },[root]);
 }
 

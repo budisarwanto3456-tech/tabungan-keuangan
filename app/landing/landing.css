@@ -420,3 +420,22 @@
  .fl-overview-copy{width:auto;padding:8.6%}
  .fl-hand{position:relative;width:100%;align-self:end}
 }
+
+
+/* Scroll-driven hero phone: keep the landscape and white gradient unchanged.
+   Reserve the upright phone's space so scrolling never shifts the layout. */
+.fl-hero-mockup{
+  transform:translate3d(0,var(--fl-phone-lift,-106px),0) perspective(1400px) rotateX(var(--fl-phone-tilt,66deg)) rotateZ(var(--fl-phone-turn,-10deg));
+  transform-origin:50% 50%;
+  will-change:transform;
+  pointer-events:none;
+}
+.fl-hero-float{translate:0 var(--fl-float-lift,-85px)}
+.fl-hero-income{translate:0 var(--fl-income-lift,-125px)}
+@media(max-width:480px){
+  .fl-hero-mockup{width:min(261px,86%)}
+}
+@media(prefers-reduced-motion:reduce){
+  .fl-hero-mockup{transform:none;will-change:auto}
+  .fl-hero-float,.fl-hero-income{translate:none}
+}
