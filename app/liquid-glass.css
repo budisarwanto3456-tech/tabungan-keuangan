@@ -139,12 +139,10 @@ html[data-finora-theme="liquid-glass"] .auth-screen .auth-primary{background:var
 html[data-finora-theme="liquid-glass"] .auth-screen :is(.auth-recovery-icon,.auth-otp-cells>span.filled){background:linear-gradient(140deg,#e9ffc7,#d4f2b9);border-color:#b3d08d;color:#294516}
 html[data-finora-theme="liquid-glass"] .auth-screen .auth-illustration{border-radius:32px}
 html[data-finora-theme="liquid-glass"] .auth-screen .auth-otp-cells .auth-otp-digit{background:transparent;box-shadow:none;border:0}
-/* The marketing site is separate from the app; respect the same preference. */
-html[data-finora-theme="liquid-glass"] .finora-landing{--fl-light:#ebf3ec;--fl-line:#c8d9ce;background:var(--lg-backdrop)}
-html[data-finora-theme="liquid-glass"] .finora-landing :is(.fl-header,.fl-feature,.fl-language,.fl-hero-float,.fl-motion-screen,.fl-menu,.fl-faq details){
-  background:var(--lg-paper);border-color:var(--lg-edge);box-shadow:var(--lg-shadow)
-}
-html[data-finora-theme="liquid-glass"] .finora-landing :is(.fl-button:not(.fl-button-dark),.fl-nav-cta){background:var(--lg-accent);color:var(--lg-accent-ink);border-color:var(--lg-edge);box-shadow:var(--lg-shadow)}
+/* The marketing site always uses Finora Classic. Keep the stored preference
+   intact for the workspace and authentication pages. */
+html[data-finora-theme="liquid-glass"]:has(.finora-landing){background-color:#fbfcf9!important}
+html[data-finora-theme="liquid-glass"]:has(.finora-landing) body{background:#fbfcf9}
 @media(max-width:760px){
   html[data-finora-theme="liquid-glass"] .app :is(.card,.stat){border-radius:22px}
   html[data-finora-theme="liquid-glass"] .app .bottom-nav{background:var(--lg-dock);box-shadow:0 8px 30px #183c3930,inset 0 1px 1px var(--lg-edge)}
@@ -163,7 +161,6 @@ html[data-finora-theme="liquid-glass"] .app .account-hero{background:radial-grad
 html[data-finora-theme="liquid-glass"] .app .notification-hero{background:radial-gradient(ellipse at 100% 0%,#bdeba342,transparent 65%),var(--lg-paper)}
 html[data-finora-theme="liquid-glass"] .app .safe-card button{color:var(--lg-accent-ink)}
 html[data-finora-theme="liquid-glass"] .auth-screen .auth-skip{background:var(--lg-panel)!important;color:var(--lg-ink)!important;box-shadow:var(--lg-shadow)}
-html[data-finora-theme="liquid-glass"] .finora-landing :is(.fl-security,.fl-overview,.fl-end-footer){background:var(--lg-paper);border-color:var(--lg-edge);box-shadow:var(--lg-shadow)}
 /* Theme samples follow the independent day/night toggle. */
 .dark .theme-preview--classic{background:#252b2a;border-color:#49504b}
 .dark .theme-preview--liquid-glass{background:radial-gradient(ellipse at 0 0,#517a49,transparent 72%),radial-gradient(ellipse at 100% 100%,#485a70,transparent 72%),#253842;border-color:#68817a}
