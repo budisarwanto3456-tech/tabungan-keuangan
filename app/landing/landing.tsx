@@ -1,5 +1,5 @@
 'use client';
-import {useEffect,useRef,useState,type RefObject,type ReactNode,type CSSProperties} from 'react';
+import {useEffect,useRef,useState,type RefObject,type ReactNode} from 'react';
 import {ArrowDownLeft,ArrowUpRight,ArrowRight,Wallet,ScanLine,Mic,ChartNoAxesCombined,Target,ShieldCheck,CalendarDays,ChevronDown,Check,Smartphone,Menu,X,Layers3,TrendingUp,Eye,ArrowLeftRight,Plus,Bell,Home,UserRound,ReceiptText,Signal,Wifi,BatteryFull} from 'lucide-react';
 
 type Language='id'|'en';
@@ -53,16 +53,16 @@ function Dashboard({t}:{t:typeof copy[Language]}){
  return <div className="fl-dashboard" aria-label={t.illustration}><div className="fl-dash-head"><div className="fl-dash-brand"><img src="/brand/logo-192.png" alt="" width={28} height={28}/><strong>Finora</strong></div><div className="fl-dash-head-right"><Bell size={14}/><span>F</span></div></div><div className="fl-dash-content"><div className="fl-dash-greet"><strong>{t.home}</strong><small>{t.monthly}</small></div><div className="fl-balance"><span>{t.balance} <Eye size={14}/></span><strong>Rp12.480.000</strong><small>● 3 {t.accounts.toLowerCase()}</small></div><div className="fl-dash-stats"><div><span><ArrowDownLeft size={13}/>{t.income}</span><b>Rp5.700.000</b></div><div><span><ArrowUpRight size={13}/>{t.expense}</span><b>Rp2.450.000</b></div></div><Chart t={t}/><div className="fl-dash-trans"><div className="fl-mini-heading"><strong>{t.recent}</strong><span>{t.today}</span></div>{[[0,t.coffee,'−Rp32.000'],[3,t.salary,'+Rp5.700.000']].map(([i,n,v])=><div className="fl-dash-entry" key={String(n)}><Clay index={Number(i)}/><span>{n}</span><b className={String(v).startsWith('+')?'in':'out'}>{v}</b></div>)}</div></div><div className="fl-dash-nav">{nav.map(([Icon,label],i)=><span key={label} className={i===2?'scan':i===0?'selected':''}><Icon size={17}/><small>{label}</small></span>)}</div></div>
 }
 function FeatureScan({t,realistic=false}:{t:typeof copy[Language];realistic?:boolean}){
- return <div className="fl-scan-demo" aria-hidden="true"><div className="fl-scan-frame">{realistic?<img className="fl-story-receipt" src="/brand/landing/receipt-coffee.webp" alt="" width={433} height={720} loading="lazy"/>:<div className="fl-paper"><strong>FINORA</strong><i/><i/><i/><i/><div>Rp32.000</div></div>}<div className="fl-corner top-left"/><div className="fl-corner top-right"/><div className="fl-corner bottom-left"/><div className="fl-corner bottom-right"/><div className="fl-scan-line"/></div><div className="fl-voice-demo"><span><Mic size={19}/></span><div><b>{t.voice}</b><small>{t.scanLine}</small></div><Check size={18}/></div></div>
+ return <div className="fl-scan-demo" aria-hidden="true"><div className="fl-scan-frame">{realistic?<img className="fl-story-receipt" src="/brand/landing/receipt-coffee.webp" alt="" width={433} height={720} loading="lazy" decoding="async"/>:<div className="fl-paper"><strong>FINORA</strong><i/><i/><i/><i/><div>Rp32.000</div></div>}<div className="fl-corner top-left"/><div className="fl-corner top-right"/><div className="fl-corner bottom-left"/><div className="fl-corner bottom-right"/><div className="fl-scan-line"/></div><div className="fl-voice-demo"><span><Mic size={19}/></span><div><b>{t.voice}</b><small>{t.scanLine}</small></div><Check size={18}/></div></div>
 }
 function Accounts({t}:{t:typeof copy[Language]}){
  return <div className="fl-accounts-demo" aria-hidden="true"><div className="fl-wallet-card fl-bank"><img src="/brand/institutions/bri.svg" alt="" width={52} height={30}/><Wallet size={19}/><small>{t.balance}</small><strong>Rp6.450.000</strong></div><div className="fl-wallet-card fl-ewallet"><img src="/brand/institutions/gopay.svg" alt="" width={56} height={28}/><Wallet size={19}/><small>{t.balance}</small><strong>Rp1.280.000</strong></div></div>
 }
 function Goals({t}:{t:typeof copy[Language]}){
- return <div className="fl-goals-demo" aria-hidden="true">{t.goals.map((name,i)=><div key={name}><img src={'/brand/goals/'+['emergency','vacation','gadget'][i]+'.webp'} alt="" width={36} height={36} loading="lazy"/><span><strong>{name}</strong><i><em style={{width:[68,42,84][i]+'%'}}/></i></span><b>{[68,42,84][i]}%</b></div>)}</div>
+ return <div className="fl-goals-demo" aria-hidden="true">{t.goals.map((name,i)=><div key={name}><img src={'/brand/goals/'+['emergency','vacation','gadget'][i]+'.webp'} alt="" width={36} height={36} loading="lazy" decoding="async"/><span><strong>{name}</strong><i><em style={{width:[68,42,84][i]+'%'}}/></i></span><b>{[68,42,84][i]}%</b></div>)}</div>
 }
 
-// Sticky editorial copy and five native-scroll previews. All examples are illustrative.
+// Five native-scroll feature previews. All examples are illustrative.
 const featureIds=['feature-capture','feature-accounts','feature-cashflow','feature-goals','feature-insight'];
 const featureIcons=[ScanLine,Layers3,ChartNoAxesCombined,Target,TrendingUp];
 const storyDetails={
@@ -82,83 +82,24 @@ const storyDetails={
  ]
 } as const;
 function FeatureStory({t,lang}:{t:typeof copy[Language];lang:Language}){
- const story=useRef<HTMLDivElement>(null),stage=useRef<HTMLDivElement>(null);
- const [active,setActive]=useState(0),[enhanced,setEnhanced]=useState(false);
+ // Native document scrolling keeps touch gestures compositor-driven. No scroll
+ // listeners, per-frame layout measurement, translated deck, or hidden copies.
  const details=storyDetails[lang];
- const initialAnchor=useRef(false);
- useEffect(()=>{
-  const root=story.current,display=stage.current;if(!root||!display)return;
-  const reduce=window.matchMedia('(prefers-reduced-motion: reduce)');
-  let frame=0,inRange=true,last=0,enabled=false,sceneHeight=0;
-  const clamp=(n:number,min=0,max=1)=>Math.min(max,Math.max(min,n));
-  const smooth=(n:number)=>n*n*(3-2*n);
-  const measure=()=>{
-   frame=0;if(!inRange||document.hidden)return;
-   const items=Array.from(root.querySelectorAll<HTMLElement>(enabled?'.fl-story-slot':'.fl-story-step'));
-   if(!items.length)return;
-   const target=window.innerHeight*.5;
-   let closest=0,distance=Infinity;
-   const centers=items.map(item=>{const r=item.getBoundingClientRect();return r.top+r.height*.5});
-   for(let i=0;i<centers.length;i++){const delta=Math.abs(centers[i]-target);if(delta<distance){distance=delta;closest=i}}
-   if(closest!==last){last=closest;setActive(closest)}
-   if(!enabled||!sceneHeight)return;
-   // Native page scrolling drives the actual cards. Hold a readable center pose
-   // around each slot, then smoothly slide the preceding/following card past it.
-   const stride=centers.length>1?centers[1]-centers[0]:sceneHeight;
-   const raw=clamp((target-centers[0])/Math.max(stride,1),0,items.length-1);
-   const index=Math.floor(raw),fraction=raw-index;
-   const position=index+smooth(clamp((fraction-.23)/.54));
-   root.style.setProperty('--story-position',String(position));
-   display.querySelectorAll<HTMLElement>('.fl-story-step').forEach((card,i)=>{
-    const d=clamp(Math.abs(i-position));
-    card.style.setProperty('--story-card-blur', (d*3.2).toFixed(2)+'px');
-    card.style.setProperty('--story-card-opacity',(1-d*.21).toFixed(3));
-    card.style.setProperty('--story-card-scale',(1-d*.035).toFixed(4));
-   });
-  };
-  const schedule=()=>{if(!frame&&inRange&&!document.hidden)frame=requestAnimationFrame(measure)};
-  const updateSize=()=>{
-   const cards=Array.from(display.querySelectorAll<HTMLElement>('.fl-story-step'));
-   const height=Math.max(0,...cards.map(card=>card.offsetHeight));
-   if(height){sceneHeight=height;root.style.setProperty('--story-scene-height',height+'px')}
-   const peek=Math.max(0,Math.min(76,Math.floor((window.innerHeight-height-12)/2)));
-   root.style.setProperty('--story-peek',peek+'px');
-   // Keep all copy accessible on short viewports or with reduced motion.
-   const next=!reduce.matches&&height>0&&peek>=25;
-   if(enabled!==next){enabled=next;setEnhanced(next)}
-   schedule();
-  };
-  const observer=typeof IntersectionObserver!=='undefined'?new IntersectionObserver(([entry])=>{inRange=entry.isIntersecting;root.dataset.inView=String(inRange);if(inRange)schedule()},{rootMargin:'100px 0px'}):null;
-  if(observer)observer.observe(root);else root.dataset.inView='true';
-  const resize=typeof ResizeObserver!=='undefined'?new ResizeObserver(updateSize):null;
-  display.querySelectorAll('.fl-story-step').forEach(card=>resize?.observe(card));
-  window.addEventListener('scroll',schedule,{passive:true});window.addEventListener('resize',updateSize,{passive:true});
-  reduce.addEventListener('change',updateSize);document.addEventListener('visibilitychange',schedule);updateSize();
-  return()=>{observer?.disconnect();resize?.disconnect();window.removeEventListener('scroll',schedule);window.removeEventListener('resize',updateSize);reduce.removeEventListener('change',updateSize);document.removeEventListener('visibilitychange',schedule);if(frame)cancelAnimationFrame(frame)};
- },[]);
- useEffect(()=>{
-  if(!enhanced||initialAnchor.current)return;
-  initialAnchor.current=true;
-  const hash=window.location.hash.slice(1);
-  if(!featureIds.includes(hash))return;
-  const frame=requestAnimationFrame(()=>document.getElementById(hash)?.scrollIntoView({block:'start',behavior:'auto'}));
-  return()=>cancelAnimationFrame(frame);
- },[enhanced]);
  return <section className="fl-container fl-section fl-story-section" id="features">
   <header className="fl-story-heading"><h2>{t.featuresTitle}</h2><p>{t.featuresText}</p></header>
-  <div className="fl-story" ref={story} data-enhanced={enhanced}>
-   <div className="fl-story-stage" ref={stage}>
-    {t.features.map(([title,description],i)=>{const Icon=featureIcons[i],detail=details[i];return <article key={i} id={enhanced?undefined:featureIds[i]} className={'fl-story-step fl-story-step-'+i+(active===i?' is-active':'')} data-direction={i<active?'before':i>active?'after':'current'} style={{'--story-card-index':i} as CSSProperties} aria-hidden={enhanced&&i!==active?true:undefined}>
-     <div className="fl-story-glow" aria-hidden="true"/><div className="fl-story-orbits" aria-hidden="true"/>
+  <div className="fl-story">
+   <div className="fl-story-stage">
+    {t.features.map(([title,description],i)=>{const Icon=featureIcons[i],detail=details[i];return <article key={i} id={featureIds[i]} className={'fl-story-step fl-story-step-'+i}>
+     <div className="fl-story-glow" aria-hidden="true"/>
      <div className="fl-story-scene-copy"><span className="fl-feature-icon"><Icon size={28}/></span><h3>{title}</h3><p>{description}</p><div className="fl-story-tags">{detail.tags.map(tag=><span key={tag}>{tag}</span>)}</div></div>
      <div className="fl-story-visual" aria-label={title}>
-      <div className="fl-story-visual-content">{i===0?<FeatureScan t={t} realistic/>:i===1?<Accounts t={t}/>:i===2?<Chart compact t={t}/>:i===3?<Goals t={t}/>:<img className="fl-story-insight-art" src="/brand/landing/insight.webp" width={800} height={600} alt="" loading="lazy"/>}</div>
+      <div className="fl-story-visual-content">{i===0?<FeatureScan t={t} realistic/>:i===1?<Accounts t={t}/>:i===2?<Chart compact t={t}/>:i===3?<Goals t={t}/>:<img className="fl-story-insight-art" src="/brand/landing/insight.webp" width={800} height={600} alt="" loading="lazy" decoding="async"/>}</div>
       <div className="fl-story-metric" aria-hidden="true"><span className="fl-story-metric-icon">{i===0?<Check size={20}/>:i===1?<Wallet size={20}/>:i===2?<ArrowDownLeft size={20}/>:i===3?<Target size={20}/>:<TrendingUp size={20}/>}</span><div><small>{detail.label}</small><strong>{detail.value}</strong><span>{detail.note}</span></div></div>
       <small className="fl-story-demo">{t.example}</small>
      </div>
     </article>})}
    </div>
-   {enhanced&&<div className="fl-story-rail" aria-hidden="true">{featureIds.map(id=><div className="fl-story-slot" id={id} key={id}/>)}</div>}
+   <div className="fl-story-edge" aria-hidden="true"/>
   </div>
   <p className="fl-demo-note">{t.illustration}</p>
  </section>
@@ -192,37 +133,39 @@ function useLandingMotion(root:RefObject<HTMLDivElement|null>){
  useEffect(()=>{
   const el=root.current;if(!el)return;
   const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
-  const wide=window.matchMedia('(min-width: 801px) and (hover: hover) and (pointer: fine)');
-  const hero=el.querySelector<HTMLElement>('.fl-hero');let active=true,frame=0;
-  const resetPhone=()=>{for(const property of ['--fl-phone-tilt','--fl-phone-turn','--fl-phone-lift','--fl-float-lift','--fl-income-lift'])hero?.style.removeProperty(property)};
+  const hero=el.querySelector<HTMLElement>('.fl-hero');
+  const phone=hero?.querySelector<HTMLElement>('.fl-hero-mockup');
+  const float=hero?.querySelector<HTMLElement>('.fl-hero-float');
+  const income=hero?.querySelector<HTMLElement>('.fl-hero-income');
+  let active=true,frame=0,lastProgress=-1;
+  const resetPhone=()=>{
+    phone?.style.removeProperty('transform');float?.style.removeProperty('translate');income?.style.removeProperty('translate');
+    lastProgress=-1;
+  };
   const render=()=>{
     frame=0;if(!hero||!active||motion.matches||document.hidden)return;
-    // The phone follows page scroll on touch and desktop, in both directions.
     const distance=Math.min(360,Math.max(180,window.innerHeight*.43));
     const progress=Math.max(0,Math.min(1,window.scrollY/distance));
-    const ease=progress*progress*(3-2*progress);
-    const rest=1-ease;
-    hero.style.setProperty('--fl-phone-tilt',`${66*rest}deg`);
-    hero.style.setProperty('--fl-phone-turn',`${-10*rest}deg`);
-    hero.style.setProperty('--fl-phone-lift',`${-106*rest}px`);
-    hero.style.setProperty('--fl-float-lift',`${-85*rest}px`);
-    hero.style.setProperty('--fl-income-lift',`${-125*rest}px`);
-    if(wide.matches){const box=hero.getBoundingClientRect();hero.style.setProperty('--fl-parallax',Math.max(0,Math.min(45,-box.top*.11))+'px')}
-    else hero.style.removeProperty('--fl-parallax');
+    // Avoid rewriting inherited styles after the phone has reached its final pose.
+    if(progress===lastProgress)return;lastProgress=progress;
+    const rest=1-progress*progress*(3-2*progress);
+    if(phone)phone.style.transform=`translate3d(0,${-106*rest}px,0) perspective(1400px) rotateX(${66*rest}deg) rotateZ(${-10*rest}deg)`;
+    if(float)float.style.translate=`0 ${-85*rest}px`;
+    if(income)income.style.translate=`0 ${-125*rest}px`;
   };
-  const schedule=()=>{if(active&&!motion.matches&&!document.hidden&&!frame)frame=requestAnimationFrame(render)};
-  const reset=()=>{
-    if(motion.matches){resetPhone();hero?.style.removeProperty('--fl-parallax')}
-    else {if(!wide.matches)hero?.style.removeProperty('--fl-parallax');schedule()}
+  const schedule=()=>{
+    // Once upright, no more animation frames are needed until scrolling back.
+    if(active&&!motion.matches&&!document.hidden&&!frame&&(lastProgress!==1||window.scrollY<Math.min(360,Math.max(180,window.innerHeight*.43))))frame=requestAnimationFrame(render);
   };
+  const reset=()=>{if(motion.matches){if(frame)cancelAnimationFrame(frame);frame=0;resetPhone()}else{lastProgress=-1;schedule()}};
   const updateVisibility=()=>{el.classList.toggle('fl-page-hidden',document.hidden);if(!document.hidden)schedule()};
-  const selector='.fl-hero,.fl-overview,.fl-section-heading,.fl-feature,.fl-step-grid article,.fl-security,.fl-final,.fl-motion-showcase,.fl-end-wordmark,.fl-end-grid';
+  const selector='.fl-hero,.fl-overview,.fl-section-heading,.fl-feature,.fl-story-step,.fl-ribbon,.fl-step-grid article,.fl-security,.fl-final,.fl-motion-showcase,.fl-end-wordmark,.fl-end-grid';
   const elements=Array.from(el.querySelectorAll<HTMLElement>(selector));
-  const observer=typeof IntersectionObserver!=='undefined'?new IntersectionObserver(entries=>{for(const entry of entries){const target=entry.target as HTMLElement;target.classList.toggle('fl-in-view',entry.isIntersecting);if(entry.isIntersecting){target.classList.add('fl-revealed');}if(target===hero){active=entry.isIntersecting;if(active)schedule();}}},{threshold:0.08}):null;
-  if(observer)elements.forEach(node=>observer.observe(node));else elements.forEach(node=>node.classList.add('fl-in-view','fl-revealed'));
+  const observer=typeof IntersectionObserver!=='undefined'?new IntersectionObserver(entries=>{for(const entry of entries){const target=entry.target as HTMLElement;target.classList.toggle('fl-in-view',entry.isIntersecting);if(entry.isIntersecting&&!target.matches('.fl-story-step,.fl-ribbon')){target.classList.add('fl-revealed');}if(target===hero){active=entry.isIntersecting;if(active)schedule();}}},{threshold:0.08}):null;
+  if(observer)elements.forEach(node=>observer.observe(node));else elements.forEach(node=>{node.classList.add('fl-in-view');if(!node.matches('.fl-story-step,.fl-ribbon'))node.classList.add('fl-revealed')});
   window.addEventListener('scroll',schedule,{passive:true});window.addEventListener('resize',reset,{passive:true});
-  motion.addEventListener('change',reset);wide.addEventListener('change',reset);document.addEventListener('visibilitychange',updateVisibility);updateVisibility();
-  return()=>{observer?.disconnect();window.removeEventListener('scroll',schedule);window.removeEventListener('resize',reset);motion.removeEventListener('change',reset);wide.removeEventListener('change',reset);document.removeEventListener('visibilitychange',updateVisibility);if(frame)cancelAnimationFrame(frame);resetPhone();hero?.style.removeProperty('--fl-parallax')};
+  motion.addEventListener('change',reset);document.addEventListener('visibilitychange',updateVisibility);updateVisibility();
+  return()=>{observer?.disconnect();window.removeEventListener('scroll',schedule);window.removeEventListener('resize',reset);motion.removeEventListener('change',reset);document.removeEventListener('visibilitychange',updateVisibility);if(frame)cancelAnimationFrame(frame);resetPhone()};
  },[root]);
 }
 
@@ -264,7 +207,7 @@ export default function Landing(){
  <section className="fl-container fl-section fl-steps" id="how"><div className="fl-section-heading"><h2>{t.stepsTitle}</h2></div><div className="fl-step-grid">{t.steps.map(([title,detail],i)=><article key={title}><div className="fl-step-art"><Clay index={[11,6,3][i]}/></div><h3>{title}</h3><p>{detail}</p></article>)}</div></section>
  <section id="privacy" className="fl-container fl-security"><div className="fl-security-icon"><ShieldCheck size={48}/></div><div><h2>{t.secureTitle}</h2><p>{t.secureText}</p><ul>{t.securePoints.map(p=><li key={p}><Check size={18}/>{p}</li>)}</ul></div></section>
  <section className="fl-container fl-section fl-faq" id="faq"><div className="fl-section-heading"><h2>{t.faqTitle}</h2></div><div>{t.faq.map(([q,a])=><details key={q}><summary>{q}<ChevronDown size={20}/></summary><p>{a}</p></details>)}</div></section>
- <section className="fl-container fl-final"><div className="fl-final-inner"><img className="fl-final-landscape" src="/brand/landing/hills.webp" alt="" width={1600} height={900} loading="lazy"/><div><h2>{t.ctaTitle}</h2><p>{t.ctaText}</p></div><a className="fl-button fl-button-dark" href="/app">{t.open}<ArrowUpRight size={18}/></a></div></section>
+ <section className="fl-container fl-final"><div className="fl-final-inner"><img className="fl-final-landscape" src="/brand/landing/hills.webp" alt="" width={1600} height={900} loading="lazy" decoding="async"/><div><h2>{t.ctaTitle}</h2><p>{t.ctaText}</p></div><a className="fl-button fl-button-dark" href="/app">{t.open}<ArrowUpRight size={18}/></a></div></section>
  </main>
  <footer className="fl-end-footer"><div className="fl-container fl-end-content"><div className="fl-end-grid"><div className="fl-end-brand"><Logo/><p>{lang==='id'?'Satu tempat untuk mencatat, memahami, dan merencanakan keuangan pribadi.':'One place to record, understand, and plan your personal finances.'}</p><a className="fl-end-open" href="/app">{t.open}<ArrowUpRight size={15}/></a></div><nav className="fl-end-column" aria-label={lang==='id'?'Pencatatan':'Recording'}><h3>{lang==='id'?'Pencatatan':'Recording'}</h3><a href="#feature-accounts">{t.accounts}</a><a href="#feature-capture">{t.receipt}</a><a href="#feature-capture">{t.voice}</a><a href="#feature-cashflow">{t.cashflow}</a></nav><nav className="fl-end-column" aria-label={lang==='id'?'Perencanaan':'Planning'}><h3>{lang==='id'?'Perencanaan':'Planning'}</h3><a href="#feature-goals">{t.saving}</a><a href="#feature-goals">{lang==='id'?'Anggaran & wishlist':'Budgets & wishlist'}</a><a href="#feature-insight">Smart Insight</a><a href="#features">{lang==='id'?'Semua fitur':'All features'}</a></nav><nav className="fl-end-column" aria-label={lang==='id'?'Tentang Finora':'About Finora'}><h3>{lang==='id'?'Tentang Finora':'About Finora'}</h3><a href="#how">{t.nav[1]}</a><a href="#faq">FAQ</a><a href="#privacy">{lang==='id'?'Privasi & keamanan':'Privacy & security'}</a><a href="#top">{lang==='id'?'Kembali ke atas':'Back to top'}</a></nav></div><div className="fl-end-bottom"><small>© 2026 Finora. {lang==='id'?'Hak cipta dilindungi.':'All rights reserved.'}</small><div className="fl-end-legal"><a href="#privacy">{lang==='id'?'Privasi & keamanan':'Privacy & security'}</a><a href="#faq">{lang==='id'?'Bantuan':'Help'}</a></div><div className="fl-end-language"><span>{t.language}</span><div className="fl-language" aria-label={lang==='id'?'Bahasa footer':'Footer language'}><button type="button" aria-pressed={lang==='id'} onClick={()=>changeLang('id')}>ID</button><button type="button" aria-pressed={lang==='en'} onClick={()=>changeLang('en')}>EN</button></div></div></div><p className="fl-end-disclaimer">{t.footer}</p></div><div className="fl-end-wordmark" aria-hidden="true">finora<span>.</span></div></footer>
  </div>
