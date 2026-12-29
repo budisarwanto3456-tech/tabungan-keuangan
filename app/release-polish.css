@@ -42,7 +42,9 @@
 .app .tx-history .input-search input{width:100%}
 .app .tx-mobile-row>span:first-child,.app .finora-tx-mobile-copy{min-width:0}
 .app .finora-tx-mobile-copy strong{overflow-wrap:anywhere}
-.app .tx-mobile-row>b{max-width:48%;overflow-wrap:anywhere;text-align:right;font-variant-numeric:tabular-nums}
+/* The second track (not its child) reserves natural space for the full amount.
+ * A percentage max-width on the child shrank it a second time inside the track. */
+.app .tx-mobile-row>b{max-width:none;min-width:max-content;white-space:nowrap;overflow-wrap:normal;word-break:normal;justify-self:end;text-align:right;font-variant-numeric:tabular-nums;line-height:1.3}
 .app .calendar{grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
 .app .calendar button{min-width:0;min-height:40px}
 .app .notification-inbox-actions,.app .notification-device-actions{flex-wrap:wrap}
@@ -83,7 +85,7 @@
 .app dialog.finora-dialog::backdrop{background:#1019108f}
 .app dialog.finora-dialog .card-head{align-items:flex-start;flex-wrap:nowrap}
 .app dialog.finora-dialog .card-head h2{line-height:1.3}
-.app dialog.finora-dialog .modal-actions{position:sticky;bottom:-24px;margin:18px -24px -24px;padding:12px 24px;background:var(--card);border-top:1px solid var(--line);z-index:1}
+.app dialog.finora-dialog .modal-actions{position:sticky;bottom:0;margin:14px 0 0;padding:10px 0 0;background:var(--ui-dialog-footer,var(--card));border-top:1px solid var(--line);z-index:1}
 .app dialog.finora-dialog .modal-actions .btn{min-height:44px}
 @keyframes finora-dialog-in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
 /* Mid-sized screens keep full navigation labels without a cramped dashboard. */
@@ -132,9 +134,14 @@
  .app .wallet-mobile .wallet-bottom>img{grid-row:3;grid-column:2;align-self:end;justify-self:end}
  .app .wallet-mobile .actions button{min-width:36px;min-height:40px}
  .app .finora-release-notice{inset:auto 12px calc(91px + env(safe-area-inset-bottom)) 12px;width:auto;max-width:none}
- .app dialog.finora-dialog{inset:auto 0 0;margin:0 auto;width:100%;max-height:calc(100vh - 14px);max-height:calc(100dvh - 14px - env(safe-area-inset-top));border-radius:24px 24px 0 0;padding:19px 16px calc(16px + env(safe-area-inset-bottom));scroll-padding-bottom:80px;scrollbar-gutter:auto}
- .app dialog.finora-dialog .modal-actions{bottom:calc(-16px - env(safe-area-inset-bottom));margin:16px -16px calc(-16px - env(safe-area-inset-bottom));padding:11px 16px calc(11px + env(safe-area-inset-bottom));gap:8px}
- .app dialog.finora-dialog .modal-actions .btn{flex:1;min-width:80px}
+ .app dialog.finora-dialog{
+  inset:calc(8px + env(safe-area-inset-top)) 0 calc(8px + env(safe-area-inset-bottom));margin:auto;
+  width:min(440px,calc(100% - 28px));height:fit-content;
+  max-height:calc(100vh - 28px);max-height:calc(100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  border-radius:22px;padding:17px 16px;scroll-padding-bottom:84px;scrollbar-gutter:auto
+ }
+ .app dialog.finora-dialog .modal-actions{bottom:0;margin:14px 0 0;padding:10px 0 0;gap:8px}
+ .app dialog.finora-dialog .modal-actions .btn{flex:1 1 0;min-width:72px;padding:8px 9px;font-size:13px}
  .app dialog.finora-dialog :is(input,select,textarea),.app .voice-input textarea{font-size:16px}
  .app .notification-layout .btn{min-height:44px}
  .app .cashflow-controls button{min-height:36px}
@@ -150,4 +157,111 @@
  .app *,.app *::before,.app *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
  .app .wallet-card{transform:none!important}
  .app .finora-release-notice,.app dialog.finora-dialog[open]{animation:none}
+}
+
+
+/* Responsive theme parity — visuals vary by material, not by layout geometry. */
+.app .report-row{
+ margin:0;padding:12px 0;border:0;border-bottom:1px solid var(--line);
+ min-width:0;background:transparent;box-shadow:none
+}
+.app .report-row:last-child{border-bottom:0;padding-bottom:0}
+.app .report-row>div:first-child{
+ display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:baseline;
+ gap:8px;line-height:1.42
+}
+.app .report-row>div:first-child>span{min-width:0;overflow-wrap:anywhere}
+.app .report-row>div:first-child>b{
+ white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums;font-size:13px
+}
+.app .report-row .progress{height:6px;margin-top:8px;border-radius:99px;box-shadow:none}
+.app .report-row .progress>div{border-radius:inherit}
+.app .mini-grid.card>.mini-metric{border-radius:12px;padding:12px;line-height:1.3}
+.app .mini-grid.card>.mini-metric>span{line-height:1.3;margin-bottom:7px}
+.app .mini-grid.card>.mini-metric>strong{font-size:clamp(13px,3.8vw,17px);line-height:1.25;overflow-wrap:anywhere;word-break:normal}
+.app .tx-history .input-search>svg{flex:none}
+.app .tx-history .input-search input{flex:1 1 0;width:0;padding-inline:5px}
+.app .tx-history .toolbar select,.app .tx-history .toolbar .btn{min-height:44px}
+.app .tx-history .toolbar .btn{white-space:nowrap}
+.app dialog.finora-dialog .card-head{margin-bottom:13px;gap:10px;align-items:flex-start}
+.app dialog.finora-dialog .card-head>div{flex:1 1 0;min-width:0}
+.app dialog.finora-dialog .card-head h2{font-size:20px;line-height:1.25;overflow-wrap:anywhere}
+.app dialog.finora-dialog .card-head p{font-size:12px;line-height:1.5}
+.app dialog.finora-dialog .card-head>.icon-btn{flex:none;width:44px;height:44px;min-height:44px;padding:9px;border-radius:12px}
+.app dialog.finora-dialog .card-head>.icon-btn>svg{width:20px;height:20px}
+.app dialog.finora-dialog label{margin:10px 0;gap:6px;line-height:1.35}
+.app dialog.finora-dialog :is(input:not([type=checkbox]):not([type=radio]),select,textarea){width:100%;min-height:44px;border-radius:12px;font-weight:500;padding:10px 12px}
+.app dialog.finora-dialog .password-field input{padding-right:46px}
+.app dialog.finora-dialog .modal-actions>.delete-tx{margin-right:0}
+.app dialog.finora-dialog .modal-actions>.btn>svg{flex:none;width:17px;height:17px}
+.app dialog.finora-dialog .account-submit{min-height:44px}
+html[data-finora-theme="liquid-glass"] .app .report-row{
+ background:transparent;border:0;border-bottom:1px solid var(--lg-outline);box-shadow:none
+}
+html[data-finora-theme="liquid-glass"] .app .report-row:last-child{border-bottom:0}
+html[data-finora-theme="liquid-glass"] .app .mini-grid.card>.mini-metric{
+ border:1px solid var(--lg-edge);box-shadow:none
+}
+html[data-finora-theme="liquid-glass"] .app .tx-history .input-search{
+ border-color:var(--lg-outline);box-shadow:none
+}
+html[data-finora-theme="liquid-glass"] .app .tx-history .input-search input{
+ background:transparent;border-radius:0;box-shadow:none;padding-inline:5px
+}
+/* Native dialog stays crisp above the dimmed page, not a translucent bottom sheet. */
+html[data-finora-theme="liquid-glass"] .app:not(.dark) dialog.finora-dialog{
+ --ui-dialog-footer:#f3f9f5;
+ background:linear-gradient(145deg,#fcfff9,#edf5f1);border:1px solid #ffffffef;
+ box-shadow:0 14px 42px #163c3033,inset 0 1px 1px #fff;
+ backdrop-filter:none;-webkit-backdrop-filter:none;border-radius:22px
+}
+html[data-finora-theme="liquid-glass"] .app.dark dialog.finora-dialog{
+ --ui-dialog-footer:#26383c;
+ background:linear-gradient(145deg,#334940,#25353b);border:1px solid var(--lg-outline);
+ box-shadow:0 14px 42px #0006,inset 0 1px 1px #b9d8c32e;
+ backdrop-filter:none;-webkit-backdrop-filter:none;border-radius:22px
+}
+html[data-finora-theme="liquid-glass"] .app dialog.finora-dialog :is(input:not([type=checkbox]):not([type=radio]),select,textarea){
+ border:1px solid var(--lg-outline);border-radius:12px;box-shadow:none
+}
+html[data-finora-theme="liquid-glass"] .app dialog.finora-dialog .modal-actions>.btn{
+ box-shadow:inset 0 1px 0 var(--lg-edge),0 2px 5px #183e2910
+}
+@media(max-width:760px){
+ .app .tx-mobile-row,
+ html[data-finora-theme="liquid-glass"] .app .tx-mobile-row{
+  display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:9px;align-items:center;
+  padding:11px 0;min-height:58px
+ }
+ html[data-finora-theme="liquid-glass"] .app .tx-mobile-row{padding-inline:8px;border-radius:13px;margin-bottom:6px}
+ .app .tx-mobile-row>.finora-tx-mobile-name,
+ html[data-finora-theme="liquid-glass"] .app .tx-mobile-row>.finora-tx-mobile-name{gap:8px}
+ .app .tx-mobile-row .finora-tx-mobile-copy{min-width:0;line-height:1.35}
+ .app .tx-mobile-row .finora-tx-mobile-copy>strong{font-size:13px;line-height:1.35}
+ .app .tx-mobile-row .finora-tx-mobile-copy>small{font-size:11px;line-height:1.4;margin-top:3px}
+ .app .tx-mobile-row>b,
+ html[data-finora-theme="liquid-glass"] .app .tx-mobile-row>b{
+  max-width:none;min-width:max-content;white-space:nowrap;overflow-wrap:normal;word-break:normal;
+  justify-self:end;text-align:right;font-size:clamp(11px,3.35vw,14px);letter-spacing:-.025em
+ }
+ .app .tx-history .toolbar{gap:8px;margin-bottom:10px}
+ .app .report-row{padding:10px 0}
+ .app .report-row>div:first-child{font-size:12px}
+ .app .report-row>div:first-child>b{font-size:clamp(11px,3.35vw,14px)}
+ .app .mini-grid.card>.mini-metric{padding:10px 11px}
+ .app .module-grid .card:has(.report-row){min-height:0}
+ .app .module-grid .card:has(.report-row) .card-head{margin-bottom:10px}
+ .app .section-top>h2{font-size:17px;line-height:1.3}
+ .app .section-top>.btn{min-height:44px;padding:9px 12px;font-size:13px}
+ html[data-finora-theme="liquid-glass"] .app:not(.dark) .card,
+ html[data-finora-theme="liquid-glass"] .app.dark .card{border-radius:20px}
+ .app dialog.finora-dialog .card-head h2{font-size:19px}
+}
+@media(max-width:360px){
+ .app .tx-mobile-row,html[data-finora-theme="liquid-glass"] .app .tx-mobile-row{gap:6px}
+ html[data-finora-theme="liquid-glass"] .app .tx-mobile-row{padding-inline:6px}
+ .app .tx-mobile-row>.finora-tx-mobile-name,html[data-finora-theme="liquid-glass"] .app .tx-mobile-row>.finora-tx-mobile-name{gap:6px}
+ .app .mini-grid.card>.mini-metric{padding:9px 8px}
+ .app dialog.finora-dialog{width:calc(100% - 22px);padding:15px 13px}
+ .app dialog.finora-dialog .modal-actions .btn{min-width:0;font-size:12px;gap:4px;padding:8px 6px}
 }
