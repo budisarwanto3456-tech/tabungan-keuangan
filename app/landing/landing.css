@@ -494,62 +494,66 @@
 .fl-story-visual .fl-goals-demo strong,.fl-story-visual .fl-goals-demo b{font-size:13px}
 .fl-story-visual .fl-goals-demo i{height:7px}
 .fl-story-insight-art{width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:20px;box-shadow:0 15px 35px #28421220}
-/* Sticky feature deck: all slides share ONE moving track, with no masks,
-   per-card transforms or animated filters. The native document still scrolls. */
+/* Native paginated feature deck: one scrollport, one card per snap stop.
+   No translated track, per-scroll JavaScript, animated masks or filters. */
 .fl-story{
- --story-edge:clamp(34px,7svh,64px);
+ --story-deck-height:100vh;
+ --story-deck-height:100svh;
+ --story-inset:clamp(26px,5svh,44px);
+ --story-peek:var(--story-inset);
  --story-gap:clamp(10px,2vw,18px);
  position:relative;min-width:0;isolation:isolate;
 }
-.fl-story-viewport-probe{position:absolute;top:0;left:0;width:0;height:100vh;height:100svh;visibility:hidden;pointer-events:none}
+.fl-story-viewport-probe{position:absolute;top:0;left:0;width:0;height:var(--story-deck-height);visibility:hidden;pointer-events:none}
 .fl-story-stage{display:block;min-width:0;position:relative}
+.fl-story-scroll{min-width:0}
 .fl-story-track{display:grid;grid-auto-rows:1fr;gap:var(--story-gap);min-width:0;position:relative}
 .fl-story-step{
- min-height:max(440px,calc(100svh - 2 * var(--story-edge) - 2 * var(--story-gap)));
- scroll-margin-top:calc(var(--story-edge) + var(--story-gap));
+ min-height:max(0px,calc(var(--story-deck-height) - 2 * var(--story-inset) - 2 * var(--story-gap)));
+ scroll-margin-top:16px;
  contain:paint;
+ box-shadow:0 4px 12px #253b1510;
 }
 .fl-story-edge{display:none}
-.fl-story[data-pinned=true]{height:var(--story-length)}
-.fl-story[data-pinned=true] .fl-story-stage{
- position:sticky;top:var(--story-sticky-top);height:var(--story-stage-height);
- overflow:hidden;isolation:isolate;
+.fl-story[data-snap=true] .fl-story-stage{
+ height:var(--story-stage-height);isolation:isolate;
 }
-.fl-story[data-pinned=true] .fl-story-track{
- margin-top:calc(var(--story-peek) + var(--story-gap));
- /* A single transform layer, clipped to the sticky viewport. */
- transform:translate3d(0,0,0);
+.fl-story[data-snap=true] .fl-story-scroll{
+ height:100%;overflow-y:auto;overflow-x:hidden;scroll-snap-type:y mandatory;
+ scrollbar-width:none;overscroll-behavior-y:auto;touch-action:pan-y pinch-zoom;
 }
-/* Decorative bookends give the first/last cards the same frosted peek.
-   All intermediate peeks are the real neighboring cards. */
-.fl-story[data-pinned=true] .fl-story-track::before,
-.fl-story[data-pinned=true] .fl-story-track::after{
- content:"";position:absolute;left:8px;right:8px;height:var(--story-pinned-card);
- border:1px solid #e5ecdf;border-radius:26px;
+.fl-story[data-snap=true] .fl-story-scroll::-webkit-scrollbar{display:none}
+.fl-story[data-snap=true] .fl-story-scroll:focus-visible{outline:2px solid #639c25;outline-offset:3px;border-radius:24px}
+.fl-story[data-snap=true] .fl-story-track{
+ padding-block:calc(var(--story-peek) + var(--story-gap));
+}
+.fl-story[data-snap=true] .fl-story-step{
+ scroll-snap-align:center;scroll-snap-stop:always;scroll-margin:0;
+}
+/* First/last bookends: only draw the small visible edge, not a full
+   fake card. Neighboring peeks use actual cards between those boundaries. */
+.fl-story[data-snap=true] .fl-story-track::before,
+.fl-story[data-snap=true] .fl-story-track::after{
+ content:"";position:absolute;left:8px;right:8px;height:var(--story-peek);
+ border:1px solid #e5ecdf;border-radius:20px;
  background:linear-gradient(145deg,#fbfcf9,#eef6e8 58%,#def0cc);
  pointer-events:none;
 }
-.fl-story[data-pinned=true] .fl-story-track::before{bottom:calc(100% + var(--story-gap))}
-.fl-story[data-pinned=true] .fl-story-track::after{top:calc(100% + var(--story-gap))}
-.fl-story[data-pinned=true] .fl-story-edge{
+.fl-story[data-snap=true] .fl-story-track::before{top:0}
+.fl-story[data-snap=true] .fl-story-track::after{bottom:0}
+.fl-story[data-snap=true] .fl-story-edge{
  display:block;position:absolute;inset:0;z-index:2;pointer-events:none;
- /* Two narrow static white strips; the center is not a masked texture. */
  background:
   linear-gradient(to bottom,#fbfcf9,#fbfcf9d9 42%,#fbfcf900) top/100% var(--story-peek) no-repeat,
   linear-gradient(to top,#fbfcf9,#fbfcf9d9 42%,#fbfcf900) bottom/100% var(--story-peek) no-repeat;
 }
-.fl-story-rail{position:absolute;inset:0;pointer-events:none}
-.fl-story-slot{position:absolute;left:0;width:1px;height:1px;scroll-margin-top:var(--story-sticky-top)}
-/* Scan sweep is a transform only; other card illustrations stay still while
-   the reader scrolls. No large animated shadows, gradients or blur textures. */
+/* Still illustrations retain the complete design without competing with
+   scrolling. The only motion in this deck is the native scroll itself. */
 .fl-story-step .fl-scan-line,.fl-story-step .fl-wallet-card:after{animation:none}
-@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
- .fl-story-step.fl-in-view .fl-scan-line{animation:fl-scan-motion 3s ease-in-out infinite}
-}
-@media(max-height:560px),(prefers-reduced-motion:reduce){
- .fl-story-edge{display:none}
- .fl-story-step{scroll-margin-top:16px}
-}
+.fl-story-receipt{filter:none}
+.fl-story-glow{background:radial-gradient(ellipse at 82% 25%,#d5ffa685,transparent 64%)}
+.fl-story-metric,.fl-story-visual .fl-chart,.fl-story-insight-art{box-shadow:0 4px 12px #253b1512}
+.fl-story-step .fl-wallet-card,.fl-story-step .fl-goals-demo>div{box-shadow:0 3px 8px #253b1510}
 @media(max-width:900px){
  .fl-story-step{padding:30px;gap:24px;border-radius:28px}
  .fl-story-scene-copy h3{font-size:clamp(28px,3.8vw,36px)}
@@ -598,7 +602,6 @@
 /* Touch-first: keep the hero's scroll-driven rise but remove indefinite
    decorative animations and GPU-expensive live blur on mobile. */
 @media(max-width:800px),(pointer:coarse){
- .fl-story-step{min-height:max(0px,calc(100svh - 2 * var(--story-edge) - 2 * var(--story-gap)));box-shadow:0 4px 12px #253b1510}
  .fl-story-glow{background:radial-gradient(ellipse at 82% 25%,#d5ffa685,transparent 64%)}
  .fl-story-receipt{filter:none}
  .fl-story-metric,.fl-story-visual .fl-chart,.fl-story-insight-art{box-shadow:0 4px 12px #253b1512}
@@ -615,4 +618,28 @@
 @media(max-height:560px),(prefers-reduced-motion:reduce){
  .fl-story-step{min-height:0}
  .fl-story-track{grid-auto-rows:auto}
+}
+
+
+@media(max-width:600px) and (max-height:700px){
+ .fl-story-step{padding:15px;gap:12px}
+ .fl-story-scene-copy h3{margin:7px 0 5px;font-size:clamp(23px,6.3vw,29px)}
+ .fl-story-scene-copy .fl-feature-icon{width:33px;height:33px}
+ .fl-story-scene-copy p{line-height:1.4}
+ .fl-story-tags{margin-top:7px}
+ .fl-story-visual{gap:7px}
+ .fl-story-visual .fl-scan-frame{height:clamp(123px,39vw,165px)}
+ .fl-story-visual .fl-voice-demo{margin-top:6px;padding:6px}
+ .fl-story-visual .fl-wallet-card{min-height:88px;padding:10px}
+ .fl-story-visual .fl-bar-pair{height:91px}
+ .fl-story-visual .fl-chart{padding:11px}
+ .fl-story-visual .fl-goals-demo>div{padding:7px}
+ .fl-story-insight-art{max-height:165px}
+}
+@media(max-height:560px),(prefers-reduced-motion:reduce){
+ .fl-story[data-snap=true] .fl-story-stage{height:auto}
+ .fl-story[data-snap=true] .fl-story-scroll{height:auto;overflow:visible;scroll-snap-type:none}
+ .fl-story[data-snap=true] .fl-story-track{padding-block:0}
+ .fl-story[data-snap=true] .fl-story-track::before,.fl-story[data-snap=true] .fl-story-track::after,.fl-story[data-snap=true] .fl-story-edge{display:none}
+ .fl-story[data-snap=true] .fl-story-step{scroll-snap-align:none;scroll-margin-top:16px}
 }
