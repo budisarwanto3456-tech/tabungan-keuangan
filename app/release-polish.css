@@ -88,7 +88,8 @@
 @keyframes finora-dialog-in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
 /* Mid-sized screens keep full navigation labels without a cramped dashboard. */
 @media(min-width:761px) and (max-width:1150px){
- .app .sidebar{width:190px;flex-basis:190px;padding-inline:10px}
+ .app .sidebar{position:sticky;top:0;left:auto;transform:none;width:190px;flex-basis:190px;padding-inline:10px}
+ .app .topbar .mobile-menu,.app .overlay{display:none}
  .app .sidebar .nav{min-height:42px;padding-inline:9px;gap:9px}
  .app .content{padding:22px 20px 36px}
  .app .stats-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
