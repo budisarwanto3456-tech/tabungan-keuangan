@@ -97,7 +97,7 @@ function FeatureStory({t,lang}:{t:typeof copy[Language];lang:Language}){
   <div className="fl-story" ref={story} data-enhanced={enhanced}>
    <div className="fl-story-copy" ref={copyPanel}>
     <div className="fl-story-copy-stack" aria-hidden="true">{t.features.map(([title,description],i)=>{const Icon=featureIcons[i];return <div key={i} className={'fl-story-copy-item '+(i===active?'is-active':'')} data-direction={i<active?'before':i>active?'after':'current'}><span className="fl-feature-icon"><Icon size={24}/></span><h3>{title}</h3><p>{description}</p></div>})}</div>
-    <nav className="fl-story-nav" aria-label={lang==='id'?'Jelajahi lima fitur':'Explore five features'}>{t.features.map(([title],i)=><a key={i} href={'#'+featureIds[i]} aria-label={title} aria-current={i===active?'step':undefined}><span/></a>)}</nav>
+    <nav className="fl-story-nav" aria-label={lang==='id'?'Jelajahi lima fitur':'Explore five features'}>{t.features.map((feature,i)=><a key={i} href={'#'+featureIds[i]} aria-label={feature[0]} aria-current={i===active?'step':undefined}><span/></a>)}</nav>
    </div>
    <div className="fl-story-steps">{t.features.map(([title,description],i)=>{const Icon=featureIcons[i];return <article key={i} id={featureIds[i]} className={'fl-story-step fl-story-step-'+i+(active===i?' is-active':'')}>
     <div className="fl-story-static-copy"><span className="fl-feature-icon"><Icon size={23}/></span><h3>{title}</h3><p>{description}</p></div>
