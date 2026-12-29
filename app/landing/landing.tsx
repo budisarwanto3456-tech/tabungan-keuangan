@@ -82,14 +82,106 @@ const storyDetails={
  ]
 } as const;
 function FeatureStory({t,lang}:{t:typeof copy[Language];lang:Language}){
- // Native document scrolling keeps touch gestures compositor-driven. No scroll
- // listeners, per-frame layout measurement, translated deck, or hidden copies.
+ // One sticky stage and one composited track. Geometry is measured only on
+ // resize; scrolling reads the section's position and writes one transform.
+ const story=useRef<HTMLDivElement>(null),track=useRef<HTMLDivElement>(null),probe=useRef<HTMLSpanElement>(null);
+ const [pinned,setPinned]=useState(false);
+ const initialAnchor=useRef(false);
  const details=storyDetails[lang];
+ useEffect(()=>{
+  const root=story.current,strip=track.current,viewport=probe.current;
+  if(!root||!strip||!viewport)return;
+  const cards=Array.from(strip.querySelectorAll<HTMLElement>('.fl-story-step'));
+  const reduce=window.matchMedia('(prefers-reduced-motion: reduce)');
+  let frame=0,visible=true,enabled=false,pitch=0,stride=0,stickyTop=0,lastOffset=NaN;
+  let geometryKey='';
+  const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
+  const paint=()=>{
+   frame=0;
+   if(!enabled||!visible||document.hidden||!stride)return;
+   const raw=clamp((stickyTop-root.getBoundingClientRect().top)/stride,0,cards.length-1);
+   const index=Math.floor(raw);
+   // Hold each card in the reading position, then slide into the next one.
+   const fraction=clamp((raw-index-.15)/.70,0,1);
+   const position=index+fraction*fraction*(3-2*fraction);
+   const offset=Math.round(-position*pitch*10)/10;
+   if(offset===lastOffset)return;
+   lastOffset=offset;
+   strip.style.transform=`translate3d(0,${offset}px,0)`;
+  };
+  const schedule=()=>{
+   if(enabled&&visible&&!document.hidden&&!frame)frame=requestAnimationFrame(paint);
+  };
+  const measure=()=>{
+   const height=viewport.offsetHeight||window.innerHeight;
+   // Equal-height grid rows remain intrinsic; no scroll-time card measurement.
+   const card=Math.max(0,...cards.map(node=>node.offsetHeight));
+   const gap=parseFloat(getComputedStyle(strip).rowGap)||0;
+   const peek=Math.min(64,Math.floor((height-card)/2-gap));
+   const next=!reduce.matches&&height>560&&card>0&&peek>=22;
+   if(next){
+    const stageHeight=card+2*(gap+peek);
+    pitch=card+gap;stride=pitch;stickyTop=Math.max(0,(height-stageHeight)/2);
+    const key=[card,gap,peek,stageHeight,stickyTop,stride].join(':');
+    if(key!==geometryKey){
+     geometryKey=key;
+     root.style.setProperty('--story-pinned-card',card+'px');
+     root.style.setProperty('--story-peek',peek+'px');
+     root.style.setProperty('--story-stage-height',stageHeight+'px');
+     root.style.setProperty('--story-sticky-top',stickyTop+'px');
+     root.style.setProperty('--story-stride',stride+'px');
+     root.style.setProperty('--story-length',(stageHeight+(cards.length-1)*stride)+'px');
+     lastOffset=NaN;
+    }
+   }
+   if(enabled!==next){
+    enabled=next;setPinned(next);lastOffset=NaN;
+    if(!enabled){
+     if(frame)cancelAnimationFrame(frame);frame=0;
+     strip.style.removeProperty('transform');
+    }
+   }
+   schedule();
+  };
+  // Observe only responsive content and a stable small-viewport height, not
+  // the transformed cards. Mobile browser toolbar movement does not resize it.
+  const resize=typeof ResizeObserver!=='undefined'?new ResizeObserver(measure):null;
+  if(resize){resize.observe(strip);resize.observe(viewport)}
+  else window.addEventListener('resize',measure,{passive:true});
+  const intersection=typeof IntersectionObserver!=='undefined'?new IntersectionObserver(([entry])=>{
+   visible=entry.isIntersecting;
+   if(visible)schedule();
+   else if(frame){cancelAnimationFrame(frame);frame=0}
+  },{rootMargin:'100px 0px'}):null;
+  intersection?.observe(root);
+  const onVisibility=()=>{if(document.hidden){if(frame)cancelAnimationFrame(frame);frame=0}else schedule()};
+  window.addEventListener('scroll',schedule,{passive:true});
+  reduce.addEventListener('change',measure);
+  document.addEventListener('visibilitychange',onVisibility);
+  measure();
+  return()=>{
+   resize?.disconnect();intersection?.disconnect();
+   if(!resize)window.removeEventListener('resize',measure);
+   window.removeEventListener('scroll',schedule);
+   reduce.removeEventListener('change',measure);document.removeEventListener('visibilitychange',onVisibility);
+   if(frame)cancelAnimationFrame(frame);strip.style.removeProperty('transform');
+  };
+ },[]);
+ useEffect(()=>{
+  if(!pinned||initialAnchor.current)return;
+  initialAnchor.current=true;
+  const hash=window.location.hash.slice(1);
+  if(!featureIds.includes(hash))return;
+  const frame=requestAnimationFrame(()=>document.getElementById(hash)?.scrollIntoView({block:'start',behavior:'auto'}));
+  return()=>cancelAnimationFrame(frame);
+ },[pinned]);
  return <section className="fl-container fl-section fl-story-section" id="features">
   <header className="fl-story-heading"><h2>{t.featuresTitle}</h2><p>{t.featuresText}</p></header>
-  <div className="fl-story">
+  <div className="fl-story" ref={story} data-pinned={pinned}>
+   <span className="fl-story-viewport-probe" ref={probe} aria-hidden="true"/>
    <div className="fl-story-stage">
-    {t.features.map(([title,description],i)=>{const Icon=featureIcons[i],detail=details[i];return <article key={i} id={featureIds[i]} className={'fl-story-step fl-story-step-'+i}>
+    <div className="fl-story-track" ref={track}>
+    {t.features.map(([title,description],i)=>{const Icon=featureIcons[i],detail=details[i];return <article key={i} id={pinned?undefined:featureIds[i]} className={'fl-story-step fl-story-step-'+i}>
      <div className="fl-story-glow" aria-hidden="true"/>
      <div className="fl-story-scene-copy"><span className="fl-feature-icon"><Icon size={28}/></span><h3>{title}</h3><p>{description}</p><div className="fl-story-tags">{detail.tags.map(tag=><span key={tag}>{tag}</span>)}</div></div>
      <div className="fl-story-visual" aria-label={title}>
@@ -98,8 +190,10 @@ function FeatureStory({t,lang}:{t:typeof copy[Language];lang:Language}){
       <small className="fl-story-demo">{t.example}</small>
      </div>
     </article>})}
+    </div>
+    <div className="fl-story-edge" aria-hidden="true"/>
    </div>
-   <div className="fl-story-edge" aria-hidden="true"/>
+   {pinned&&<div className="fl-story-rail" aria-hidden="true">{featureIds.map((id,i)=><span className="fl-story-slot" id={id} key={id} style={{top:`calc(${i} * var(--story-stride))`}}/>)}</div>}
   </div>
   <p className="fl-demo-note">{t.illustration}</p>
  </section>

@@ -494,35 +494,52 @@
 .fl-story-visual .fl-goals-demo strong,.fl-story-visual .fl-goals-demo b{font-size:13px}
 .fl-story-visual .fl-goals-demo i{height:7px}
 .fl-story-insight-art{width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:20px;box-shadow:0 15px 35px #28421220}
-/* Native scroll: actual cards remain in document flow. Only one fixed-size
-   sticky gradient paints the frosted edges; no filters or scroll JS are needed. */
+/* Sticky feature deck: all slides share ONE moving track, with no masks,
+   per-card transforms or animated filters. The native document still scrolls. */
 .fl-story{
  --story-edge:clamp(34px,7svh,64px);
  --story-gap:clamp(10px,2vw,18px);
- display:grid;grid-template-columns:minmax(0,1fr);align-items:start;isolation:isolate;
+ position:relative;min-width:0;isolation:isolate;
 }
-.fl-story-stage,.fl-story-edge{grid-area:1/1}
-.fl-story-stage{gap:var(--story-gap)}
+.fl-story-viewport-probe{position:absolute;top:0;left:0;width:0;height:100vh;height:100svh;visibility:hidden;pointer-events:none}
+.fl-story-stage{display:block;min-width:0;position:relative}
+.fl-story-track{display:grid;grid-auto-rows:1fr;gap:var(--story-gap);min-width:0;position:relative}
 .fl-story-step{
  min-height:max(440px,calc(100svh - 2 * var(--story-edge) - 2 * var(--story-gap)));
  scroll-margin-top:calc(var(--story-edge) + var(--story-gap));
  contain:paint;
 }
-/* Small decorative bookends ensure the first and last cards also have a peek.
-   They are not duplicated feature content. */
-.fl-story-stage::before,.fl-story-stage::after{
- content:"";display:block;height:calc(var(--story-edge) + 8px);
+.fl-story-edge{display:none}
+.fl-story[data-pinned=true]{height:var(--story-length)}
+.fl-story[data-pinned=true] .fl-story-stage{
+ position:sticky;top:var(--story-sticky-top);height:var(--story-stage-height);
+ overflow:hidden;isolation:isolate;
+}
+.fl-story[data-pinned=true] .fl-story-track{
+ margin-top:calc(var(--story-peek) + var(--story-gap));
+ /* A single transform layer, clipped to the sticky viewport. */
+ transform:translate3d(0,0,0);
+}
+/* Decorative bookends give the first/last cards the same frosted peek.
+   All intermediate peeks are the real neighboring cards. */
+.fl-story[data-pinned=true] .fl-story-track::before,
+.fl-story[data-pinned=true] .fl-story-track::after{
+ content:"";position:absolute;left:8px;right:8px;height:var(--story-pinned-card);
  border:1px solid #e5ecdf;border-radius:26px;
  background:linear-gradient(145deg,#fbfcf9,#eef6e8 58%,#def0cc);
- margin-inline:8px;
+ pointer-events:none;
 }
-.fl-story-edge{
- position:sticky;top:0;align-self:start;height:100vh;height:100svh;height:100dvh;
- z-index:2;pointer-events:none;
- background:linear-gradient(to bottom,
-   #fbfcf9 0,#fbfcf9d9 calc(var(--story-edge)*.45),#fbfcf900 var(--story-edge),
-   #fbfcf900 calc(100% - var(--story-edge)),#fbfcf9d9 calc(100% - var(--story-edge)*.45),#fbfcf9 100%);
+.fl-story[data-pinned=true] .fl-story-track::before{bottom:calc(100% + var(--story-gap))}
+.fl-story[data-pinned=true] .fl-story-track::after{top:calc(100% + var(--story-gap))}
+.fl-story[data-pinned=true] .fl-story-edge{
+ display:block;position:absolute;inset:0;z-index:2;pointer-events:none;
+ /* Two narrow static white strips; the center is not a masked texture. */
+ background:
+  linear-gradient(to bottom,#fbfcf9,#fbfcf9d9 42%,#fbfcf900) top/100% var(--story-peek) no-repeat,
+  linear-gradient(to top,#fbfcf9,#fbfcf9d9 42%,#fbfcf900) bottom/100% var(--story-peek) no-repeat;
 }
+.fl-story-rail{position:absolute;inset:0;pointer-events:none}
+.fl-story-slot{position:absolute;left:0;width:1px;height:1px;scroll-margin-top:var(--story-sticky-top)}
 /* Scan sweep is a transform only; other card illustrations stay still while
    the reader scrolls. No large animated shadows, gradients or blur textures. */
 .fl-story-step .fl-scan-line,.fl-story-step .fl-wallet-card:after{animation:none}
@@ -530,7 +547,7 @@
  .fl-story-step.fl-in-view .fl-scan-line{animation:fl-scan-motion 3s ease-in-out infinite}
 }
 @media(max-height:560px),(prefers-reduced-motion:reduce){
- .fl-story-edge,.fl-story-stage::before,.fl-story-stage::after{display:none}
+ .fl-story-edge{display:none}
  .fl-story-step{scroll-margin-top:16px}
 }
 @media(max-width:900px){
@@ -597,4 +614,5 @@
 }
 @media(max-height:560px),(prefers-reduced-motion:reduce){
  .fl-story-step{min-height:0}
+ .fl-story-track{grid-auto-rows:auto}
 }
