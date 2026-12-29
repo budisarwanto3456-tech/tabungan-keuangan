@@ -1,5 +1,5 @@
 /* Finora illustrated shortcuts. Scoped to Fitur lainnya; all other app icons stay intact. */
-.app .quick-actions {
+.app .quick-actions, .app .finora-empty-art {
   --feature-lime-top: #e2ff70;
   --feature-lime-bottom: #72b900;
   --feature-green-top: #a6f300;
@@ -12,10 +12,9 @@
   --feature-cream-bottom: #dbe8cc;
   --feature-muted: #c8dcb2;
   --feature-shadow: #38570d22;
-  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
-  gap: 10px 9px;
 }
-.app.dark .quick-actions {
+.app .quick-actions {grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:10px 9px;}
+.app.dark .quick-actions, .app.dark .finora-empty-art {
   --feature-lime-top: #edff9b;
   --feature-lime-bottom: #88cf00;
   --feature-green-top: #c5ff5f;
@@ -181,3 +180,4 @@
     transform:none !important;
   }
 }
+
