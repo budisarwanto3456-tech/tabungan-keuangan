@@ -1,5 +1,5 @@
 'use client';
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {ScanLine,Check,FileImage,Camera,RotateCcw,ShieldCheck,AlertCircle,ArrowRight} from 'lucide-react';
 import type {Worker} from 'tesseract.js';
 import {parseReceipt,automaticReceipt,reviewableReceipt,resolveReceipt,receiptAccounts,type ResolvedReceipt} from '../lib/receipt';
@@ -63,7 +63,7 @@ export default function ReceiptScanner({onRecord,accounts,today}:Props){
    await timeout(w.setParameters({tessedit_pageseg_mode:PSM.AUTO}),5000);
    const deadline=performance.now()+35000;
    const remaining=()=>Math.max(1,deadline-performance.now());
-   let result=(await timeout(w.recognize(image),Math.min(22000,remaining()))).data;
+   let result;try{result=(await timeout(w.recognize(image),Math.min(22000,remaining()))).data}finally{image.width=0;image.height=0}
    const quality=(d:typeof result)=>{const p=parseReceipt(d.text);return (p.amount?120:0)+(p.date?45:0)+(p.time?15:0)+(p.type?20:0)+(p.source?15:0)+(p.recognized?25:0)+Math.min(p.items.length,4)*8+d.confidence-(p.dateUncertain||p.timeUncertain||p.blocked?150:0)};
    const usable=(d:typeof result)=>{const p=parseReceipt(d.text);return !!p.amount&&p.recognized&&!p.blocked&&!p.dateUncertain&&!p.timeUncertain&&(!p.withdrawal||!!p.source)&&d.confidence>=78};
    const candidates=[result];
@@ -75,7 +75,7 @@ export default function ReceiptScanner({onRecord,accounts,today}:Props){
      if(!active.current||expired||remaining()<2500)break;
      pass=1;update(73,rotation?'Memutar dan membaca ulang foto':'Memperjelas teks');
      try{const enhanced=prepare(img,true,rotation);await timeout(w.setParameters({tessedit_pageseg_mode:PSM.AUTO}),Math.min(3000,remaining()));
-      const next=(await timeout(w.recognize(enhanced,{rotateAuto:rotation===0}),Math.min(16000,remaining()))).data;candidates.push(next);
+      const next=await (async()=>{try{return (await timeout(w.recognize(enhanced,{rotateAuto:rotation===0}),Math.min(16000,remaining()))).data}finally{enhanced.width=0;enhanced.height=0}})();candidates.push(next);
       if(quality(next)>quality(result))result=next;
       if(usable(result))break;
      }catch{expired=true;break}
@@ -88,11 +88,11 @@ export default function ReceiptScanner({onRecord,accounts,today}:Props){
   }catch(e){expired=true;if(active.current){setStage('Scan belum berhasil');setError('Foto belum bisa diproses. Coba ulang dengan koneksi stabil atau foto yang lebih jelas. Kamu tetap bisa mencatat transaksi manual.');}}
   finally{logger.current=()=>{};if(expired||!active.current){if(worker.current===w)worker.current=null;try{if(w)await timeout(w.terminate(),1000)}catch{}}lock.current=false;if(active.current)setBusy(false)}
  }
- const parsed=parseReceipt(text);const draft=resolveReceipt({...parsed,type:direction||parsed.type},today,scanTime);
+ const parsed=useMemo(()=>parseReceipt(text),[text]);const draft=useMemo(()=>resolveReceipt({...parsed,type:direction||parsed.type},today,scanTime),[parsed,direction,today,scanTime]);
  const eligible=!busy&&automaticReceipt(draft,confidence,today);
  const reviewable=!busy&&reviewableReceipt(draft,today);
  const needsConfirmation=!eligible||autoFailed;
- const match=receiptAccounts(draft,accounts);
+ const match=useMemo(()=>receiptAccounts(draft,accounts),[draft,accounts]);
  const suggested=match.candidates,cashAccounts=match.cash;
  const selectedAccount=account||match.source||'',selectedTarget=target||match.target||'';
  function record(id:string,to?:string,confirmed=false){
@@ -135,5 +135,6 @@ export default function ReceiptScanner({onRecord,accounts,today}:Props){
  <div className="scan-privacy"><ShieldCheck size={17}/><span>Foto diproses di perangkat, tidak diunggah. JPG, PNG, WebP, HEIC jika browser mendukung · maks. 20 MB.</span></div>
  </section>
 }
+
 
 

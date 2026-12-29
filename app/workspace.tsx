@@ -5,7 +5,6 @@ import EmptyState from './empty-state';
 import dynamic from 'next/dynamic';
 import {useMobile} from './use-mobile';
 import {useFinoraTheme} from './theme-preference';
-import CashFlowChart from './cash-flow-chart';
 import {FeatureShortcut, type FeatureIconName} from './feature-icons';
 import {summarizeMonth,pageOf} from '../lib/dashboard-summary';
 import {csvCell,snapshotConfirmed,recoveryDraft,parseRecoveryDraft} from '../lib/release-data';
@@ -20,12 +19,14 @@ import {GoalArt,GoalPicker} from './goal-icons';
 import {TransactionArt,AccountArt} from './transaction-art';
 import {InstallApp} from './pwa';
 import type {QuickDraft} from '../lib/quick-entry';
-import InsightAnswer from './insight-answer';
-import NotificationCenter,{useNotificationBadge,disconnectNotificationDevice} from './notification-center';
+import {useNotificationBadge,disconnectNotificationDevice} from './notification-badge';
 import {pushDevice} from './notification-device';
 import {ScanLine} from 'lucide-react';
 import {LayoutDashboard,ArrowDownLeft,ArrowUpRight,ArrowLeftRight,Wallet,Target,ChartPie,CalendarDays,Landmark,HandCoins,Settings,Menu,Plus,Search,Bell,ChevronDown,ChevronLeft,ChevronRight,Eye,EyeOff,Sparkles,TrendingUp,MoreHorizontal,ShoppingBag,Coffee,Car,Home,Briefcase,ShieldCheck,Calculator,Download,X,Check,Trash2,Pencil,ReceiptText,Mic,Sun,Moon,LogOut,Clock,AlertCircle,ChartNoAxesCombined,SlidersHorizontal,ArrowRight,Database,GitBranch,HeartPulse,Repeat,Info} from 'lucide-react';
 const FeatureLoading=()=> <div className="card feature-loading"><MoneyLoader label="Memuat fitur…"/></div>;
+const CashFlowChart=dynamic(()=>import('./cash-flow-chart'),{loading:FeatureLoading});
+const InsightAnswer=dynamic(()=>import('./insight-answer'),{loading:FeatureLoading});
+const NotificationCenter=dynamic(()=>import('./notification-center'),{loading:FeatureLoading});
 const ReceiptScanner=dynamic(()=>import('./receipt-scanner'),{loading:FeatureLoading});
 const VoiceEntry=dynamic(()=>import('./voice-entry'),{loading:FeatureLoading});
 const AccountPage=dynamic(()=>import('./account-page'),{loading:FeatureLoading});
@@ -105,7 +106,7 @@ function App(){
  const dirty=!!cloudUser&&!showLogin&&serializedData!==cloudSaved;
  useEffect(()=>{let active=true;const init=async()=>{try{const x=await cloudRequest('/api/auth');if(!active)return;setCloudConfigured(!!x.configured);setEmailOtpReady(!!x.emailOtpReady);if(x.user){setCloudUser(x.user);const result=new URLSearchParams(location.search).get('authResult');if(result&&result!=='signedin'){setPage('Akun');setCloudMsg(result==='linked'?'Akun berhasil dihubungkan.':result==='conflict'?'Akun provider sudah terhubung.':'Verifikasi tidak berhasil. Coba lagi.');clearAppQuery('authResult')}else if(result==='signedin'){clearAppQuery('authResult')}const w=await cloudRequest('/api/workspace');if(!active)return;applyCloud(w);setShowLogin(false)}else{const result=new URLSearchParams(location.search).get('authResult');if(result){setCloudMsg(result==='existing-email'||result==='unlinked'?'Email sudah terdaftar. Masuk dengan metode sebelumnya, lalu hubungkan akun dari Pengaturan.':result==='email-required'?'Gunakan akun provider dengan email utama terverifikasi.':result==='registration-closed'?'Pendaftaran baru sedang ditutup.':result==='verify-email'?'Masuk sekali dengan email dan kata sandi untuk memverifikasi alamat email akunmu.':'Verifikasi tidak berhasil. Coba lagi dengan kata sandi.');clearAppQuery('authResult')}}}catch(e){if(active)setCloudMsg('Tidak dapat memuat akun. Periksa koneksi dan coba lagi.')}finally{if(active)setAuthChecked(true)}};setOnboard(localStorage.getItem('finora-onboarded-v1')!=='1');void init();return()=>{active=false}},[]);
  useEffect(()=>{if(!dirty)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[dirty]);
- const cloudRequest=async(path:string,method='GET',body?:unknown)=>{const r=await fetch(path,{method,cache:'no-store',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});const j=await r.json();if(!r.ok)throw Object.assign(new Error(j.error||'Koneksi gagal. Coba lagi.'),{status:r.status});return j};
+ const cloudRequest=async(path:string,method='GET',body?:unknown)=>{const r=await fetch(path,{method,cache:'no-store',signal:method==='GET'&&['/api/auth','/api/workspace'].includes(path)&&typeof AbortSignal.timeout==='function'?AbortSignal.timeout(20000):undefined,headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});const j=await r.json();if(!r.ok)throw Object.assign(new Error(j.error||'Koneksi gagal. Coba lagi.'),{status:r.status});return j};
  const applyCloud=(x:any)=>{retryCount.current=0;setData(x.data);setCloudRev(x.revision);setCloudSaved(JSON.stringify(x.data));setSaveFailure('')};
  const cloudAction=async(action:string,extra:Record<string,unknown>={})=>{if(cloudBusy)return;setCloudBusy(true);setCloudMsg('');try{if(action==='logout'){if(dirty&&!confirm('Keluar tanpa menyimpan perubahan terakhir?'))return;const pushEndpoint=cloudUser?await disconnectNotificationDevice(cloudUser.id):undefined;await cloudRequest('/api/auth','POST',{action,pushEndpoint});forgetNotification();setFeedback(null);setRecoveryMessage('');setCloudUser(null);setShowLogin(true);setData(empty());setCloudSaved('');setCloudRev(0);setSaveFailure('');setPage('Overview');setModal(null);setForm({});setEdit(null);setPassword('');setAuthStage('credentials');setEmailChallenge(null);setOnboard(false)}else{const j=await cloudRequest('/api/auth','POST',{action,email,password,...extra});setPassword('');if(j.challenge){setEmailChallenge(j.challenge);setAuthStage('otp');return}if(j.reset){setEmailChallenge(null);setRegister(false);setAuthStage('reset-done');return}if(!j.user)throw Error('Akun belum dapat dimuat.');setEmailChallenge(null);setAuthStage('credentials');setCloudUser(j.user);setCloudConfigured(true);applyCloud(await cloudRequest('/api/workspace'));setShowLogin(false);setPage(p=>p==='Notifications'?p:'Overview')}}catch(e){if(action==='logout'&&cloudUser)pushDevice.resume(cloudUser.id);setCloudMsg((e as Error).message)}finally{setCloudBusy(false)}};
  const loadCloud=async()=>{if(cloudBusy||!cloudUser)return;if(dirty&&!confirm('Muat ulang dan buang perubahan yang belum disimpan?'))return;setCloudBusy(true);setCloudMsg('');try{applyCloud(await cloudRequest('/api/workspace'));setShowLogin(false);setToast('Data terbaru dimuat')}catch(e){setCloudMsg((e as Error).message)}finally{setCloudBusy(false)}};
@@ -171,7 +172,7 @@ function App(){
  const allocationGap=Math.max(0,saved-Math.max(0,total));
  const breakdown=useMemo(()=>categories.map((name,i)=>({name,amount:amounts.get(name)||0,color:colors[i]})).filter(x=>x.amount>0).sort((a,b)=>b.amount-a.amount),[amounts]);
  const spent=(name:string)=>amounts.get(name)||0;
- const sortTx=useMemo(()=>[...data.tx].sort((a,b)=>(b.date+(b.time||'')).localeCompare(a.date+(a.time||''))),[data.tx]);
+ const sortTx=useMemo(()=>[...data.tx].sort((a,b)=>{const left=a.date+(a.time||''),right=b.date+(b.time||'');return left<right?1:left>right?-1:0}),[data.tx]);
  const accountNames=useMemo(()=>new Map(data.accounts.map(a=>[a.id,a.name])),[data.accounts]);
  const accountById=useMemo(()=>new Map(data.accounts.map(a=>[a.id,a])),[data.accounts]);
  const filteredTx=useMemo(()=>{if(page!=='Transaksi')return [];const q=query.toLowerCase();return sortTx.filter(t=>(filter==='all'||filter===t.type)&&(t.name+' '+(t.detail||'')+' '+t.category).toLowerCase().includes(q))},[page,sortTx,filter,query]);
@@ -313,6 +314,7 @@ function App(){
  </div>
 }
 export default App;
+
 
 
 

@@ -1,6 +1,7 @@
 // Local browser smoke using synthetic API responses only; never hits production.
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
+import {once} from 'node:events';
 import {pathToFileURL} from 'node:url';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(process.env.PLAYWRIGHT_MODULE).href:'playwright');
 import {mkdir} from 'node:fs/promises';
@@ -35,6 +36,13 @@ try{
  await ready();browser=await chromium.launch({headless:true});await mkdir('ui-p2-results',{recursive:true});
  for(const [width,height] of [[390,844],[768,1024],[1024,768],[1440,900]]){
   const {context,page}=await contextFor(width,height,fixture,width===768?'liquid-glass':'classic',width===1024);
+  if(width===390){
+   assert.equal(await page.evaluate(()=>sessionStorage.getItem('finora-motion-played-v2')),'1');
+   const videoRequests=[];page.on('request',req=>{if(req.url().includes('/motion/finora-splash-white-v1.mp4'))videoRequests.push(req.url())});
+   await page.emulateMedia({reducedMotion:'no-preference'});await page.reload();await page.locator('.app .content').waitFor({timeout:30000});
+   assert.deepEqual(videoRequests,[],'Warm launch must not download splash video');
+   await page.emulateMedia({reducedMotion:'reduce'});console.log('P3 warm startup without splash video PASS');
+  }
   await noOverflow(page,width+' home');await screenshot(page,width+'-home');
   await nav(page,width,'Rekening');await page.locator('.wallet-card').first().waitFor();
   await noOverflow(page,width+' accounts');
@@ -71,4 +79,23 @@ try{
   await noOverflow(page,name+' empty');await nav(page,390,'Beranda');
  }
  await context.close();console.log('P2 empty-state navigation PASS');
+ // Actual Chromium service-worker integration, isolated from accounts.
+ const pwaContext=await browser.newContext({serviceWorkers:'allow',reducedMotion:'reduce'});
+ const pwa=await pwaContext.newPage();
+ await pwa.goto(base+'/offline.html');
+ await pwa.evaluate(async()=>{await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready});
+ await pwa.waitForFunction(()=>!!navigator.serviceWorker.controller);
+ const html=await (await pwa.request.get(base+'/app')).text();
+ const chunk=html.match(/src="(\/_next\/static\/chunks\/[^"]+[a-f0-9]{8,}[^"]*\.js)"/i)?.[1];
+ assert(chunk,'Expected a hashed Next.js chunk');
+ assert.equal(await pwa.evaluate(async path=>(await fetch(path)).status,chunk),200);
+ await pwa.waitForFunction(async path=>!!(await (await caches.open('finora-static-v1')).match(path)),chunk);
+ await pwa.evaluate(()=>fetch('/api/auth',{cache:'no-store'}));
+ const keys=await pwa.evaluate(async()=>Promise.all((await caches.keys()).map(async name=>(await (await caches.open(name)).keys()).map(r=>new URL(r.url).pathname))));
+ assert(!keys.flat().some(path=>path.startsWith('/api/')||path==='/app'),'Private responses must not be cached');
+ // Disconnect the real local origin; browser offline emulation may not reach the worker.
+ const stopped=once(server,'exit');server.kill('SIGTERM');await stopped;await pwa.goto(base+'/app');
+ await pwa.getByRole('heading',{name:'Koneksi terputus'}).waitFor();
+ await pwaContext.close();console.log('P3 Chromium service-worker cache and offline fallback PASS');
 }finally{await browser?.close();server.kill('SIGTERM')}
+
