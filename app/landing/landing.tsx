@@ -82,106 +82,70 @@ const storyDetails={
  ]
 } as const;
 function FeatureStory({t,lang}:{t:typeof copy[Language];lang:Language}){
- // One sticky stage and one composited track. Geometry is measured only on
- // resize; scrolling reads the section's position and writes one transform.
- const story=useRef<HTMLDivElement>(null),track=useRef<HTMLDivElement>(null),probe=useRef<HTMLSpanElement>(null);
- const [pinned,setPinned]=useState(false);
- const initialAnchor=useRef(false);
+ // Use the browser's native scroll snap for the feature deck. No scroll
+ // listener, scroll-linked transform, rAF loop or React update per gesture.
+ const story=useRef<HTMLDivElement>(null),stage=useRef<HTMLDivElement>(null),scroll=useRef<HTMLDivElement>(null),track=useRef<HTMLDivElement>(null),probe=useRef<HTMLSpanElement>(null);
+ const [snapped,setSnapped]=useState(false);
  const details=storyDetails[lang];
  useEffect(()=>{
   const root=story.current,strip=track.current,viewport=probe.current;
   if(!root||!strip||!viewport)return;
   const cards=Array.from(strip.querySelectorAll<HTMLElement>('.fl-story-step'));
   const reduce=window.matchMedia('(prefers-reduced-motion: reduce)');
-  let frame=0,visible=true,enabled=false,pitch=0,stride=0,stickyTop=0,lastOffset=NaN;
-  let geometryKey='';
-  const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
-  const paint=()=>{
-   frame=0;
-   if(!enabled||!visible||document.hidden||!stride)return;
-   const raw=clamp((stickyTop-root.getBoundingClientRect().top)/stride,0,cards.length-1);
-   const index=Math.floor(raw);
-   // Hold each card in the reading position, then slide into the next one.
-   const fraction=clamp((raw-index-.15)/.70,0,1);
-   const position=index+fraction*fraction*(3-2*fraction);
-   const offset=Math.round(-position*pitch*10)/10;
-   if(offset===lastOffset)return;
-   lastOffset=offset;
-   strip.style.transform=`translate3d(0,${offset}px,0)`;
-  };
-  const schedule=()=>{
-   if(enabled&&visible&&!document.hidden&&!frame)frame=requestAnimationFrame(paint);
-  };
+  let enabled=false,geometry='';
   const measure=()=>{
    const height=viewport.offsetHeight||window.innerHeight;
-   // Equal-height grid rows remain intrinsic; no scroll-time card measurement.
    const card=Math.max(0,...cards.map(node=>node.offsetHeight));
    const gap=parseFloat(getComputedStyle(strip).rowGap)||0;
-   const peek=Math.min(64,Math.floor((height-card)/2-gap));
-   const next=!reduce.matches&&height>560&&card>0&&peek>=22;
+   const peek=Math.min(44,Math.floor((height-card)/2-gap));
+   const next=typeof CSS!=='undefined'&&CSS.supports('scroll-snap-type','y mandatory')&&!reduce.matches&&height>560&&card>0&&peek>=16;
+   // If text zoom, orientation or a short viewport makes a full card too
+   // tall, keep all content readable in ordinary document flow.
    if(next){
-    const stageHeight=card+2*(gap+peek);
-    pitch=card+gap;stride=pitch;stickyTop=Math.max(0,(height-stageHeight)/2);
-    const key=[card,gap,peek,stageHeight,stickyTop,stride].join(':');
-    if(key!==geometryKey){
-     geometryKey=key;
-     root.style.setProperty('--story-pinned-card',card+'px');
+    const h=card+2*(gap+peek);
+    const key=[card,gap,peek,h].join(':');
+    if(key!==geometry){
+     geometry=key;
      root.style.setProperty('--story-peek',peek+'px');
-     root.style.setProperty('--story-stage-height',stageHeight+'px');
-     root.style.setProperty('--story-sticky-top',stickyTop+'px');
-     root.style.setProperty('--story-stride',stride+'px');
-     root.style.setProperty('--story-length',(stageHeight+(cards.length-1)*stride)+'px');
-     lastOffset=NaN;
+     root.style.setProperty('--story-stage-height',h+'px');
     }
    }
-   if(enabled!==next){
-    enabled=next;setPinned(next);lastOffset=NaN;
-    if(!enabled){
-     if(frame)cancelAnimationFrame(frame);frame=0;
-     strip.style.removeProperty('transform');
-    }
-   }
-   schedule();
+   if(next!==enabled){enabled=next;setSnapped(next)}
   };
-  // Observe only responsive content and a stable small-viewport height, not
-  // the transformed cards. Mobile browser toolbar movement does not resize it.
   const resize=typeof ResizeObserver!=='undefined'?new ResizeObserver(measure):null;
   if(resize){resize.observe(strip);resize.observe(viewport)}
   else window.addEventListener('resize',measure,{passive:true});
-  const intersection=typeof IntersectionObserver!=='undefined'?new IntersectionObserver(([entry])=>{
-   visible=entry.isIntersecting;
-   if(visible)schedule();
-   else if(frame){cancelAnimationFrame(frame);frame=0}
-  },{rootMargin:'100px 0px'}):null;
-  intersection?.observe(root);
-  const onVisibility=()=>{if(document.hidden){if(frame)cancelAnimationFrame(frame);frame=0}else schedule()};
-  window.addEventListener('scroll',schedule,{passive:true});
   reduce.addEventListener('change',measure);
-  document.addEventListener('visibilitychange',onVisibility);
   measure();
-  return()=>{
-   resize?.disconnect();intersection?.disconnect();
-   if(!resize)window.removeEventListener('resize',measure);
-   window.removeEventListener('scroll',schedule);
-   reduce.removeEventListener('change',measure);document.removeEventListener('visibilitychange',onVisibility);
-   if(frame)cancelAnimationFrame(frame);strip.style.removeProperty('transform');
-  };
+  return()=>{resize?.disconnect();if(!resize)window.removeEventListener('resize',measure);reduce.removeEventListener('change',measure)};
  },[]);
+ // Keep real card IDs in both modes. A footer link or copied URL centers
+ // the deck and its target; normal scrolling never runs this code.
  useEffect(()=>{
-  if(!pinned||initialAnchor.current)return;
-  initialAnchor.current=true;
-  const hash=window.location.hash.slice(1);
-  if(!featureIds.includes(hash))return;
-  const frame=requestAnimationFrame(()=>document.getElementById(hash)?.scrollIntoView({block:'start',behavior:'auto'}));
-  return()=>cancelAnimationFrame(frame);
- },[pinned]);
+  if(!snapped)return;
+  const deck=stage.current,scroller=scroll.current;
+  if(!deck||!scroller)return;
+  const jumpToHash=()=>{
+   const hash=location.hash.slice(1);
+   if(!featureIds.includes(hash))return;
+   const card=document.getElementById(hash);
+   if(!card||!scroller.contains(card))return;
+   const offset=card.offsetTop-(scroller.clientHeight-card.offsetHeight)/2;
+   scroller.scrollTo({top:Math.max(0,offset),behavior:'instant'});
+   deck.scrollIntoView({block:'center',behavior:'instant'});
+  };
+  jumpToHash();
+  window.addEventListener('hashchange',jumpToHash);
+  return()=>window.removeEventListener('hashchange',jumpToHash);
+ },[snapped]);
  return <section className="fl-container fl-section fl-story-section" id="features">
   <header className="fl-story-heading"><h2>{t.featuresTitle}</h2><p>{t.featuresText}</p></header>
-  <div className="fl-story" ref={story} data-pinned={pinned}>
+  <div className="fl-story" ref={story} data-snap={snapped}>
    <span className="fl-story-viewport-probe" ref={probe} aria-hidden="true"/>
-   <div className="fl-story-stage">
+   <div className="fl-story-stage" ref={stage}>
+    <div className="fl-story-scroll" ref={scroll} tabIndex={snapped?0:undefined} role={snapped?'region':undefined} aria-label={snapped?(lang==='id'?'Geser untuk berpindah antarfitur Finora':'Scroll between Finora features'):undefined}>
     <div className="fl-story-track" ref={track}>
-    {t.features.map(([title,description],i)=>{const Icon=featureIcons[i],detail=details[i];return <article key={i} id={pinned?undefined:featureIds[i]} className={'fl-story-step fl-story-step-'+i}>
+    {t.features.map(([title,description],i)=>{const Icon=featureIcons[i],detail=details[i];return <article key={i} id={featureIds[i]} className={'fl-story-step fl-story-step-'+i}>
      <div className="fl-story-glow" aria-hidden="true"/>
      <div className="fl-story-scene-copy"><span className="fl-feature-icon"><Icon size={28}/></span><h3>{title}</h3><p>{description}</p><div className="fl-story-tags">{detail.tags.map(tag=><span key={tag}>{tag}</span>)}</div></div>
      <div className="fl-story-visual" aria-label={title}>
@@ -191,9 +155,9 @@ function FeatureStory({t,lang}:{t:typeof copy[Language];lang:Language}){
      </div>
     </article>})}
     </div>
+    </div>
     <div className="fl-story-edge" aria-hidden="true"/>
    </div>
-   {pinned&&<div className="fl-story-rail" aria-hidden="true">{featureIds.map((id,i)=><span className="fl-story-slot" id={id} key={id} style={{top:`calc(${i} * var(--story-stride))`}}/>)}</div>}
   </div>
   <p className="fl-demo-note">{t.illustration}</p>
  </section>
@@ -253,10 +217,10 @@ function useLandingMotion(root:RefObject<HTMLDivElement|null>){
   };
   const reset=()=>{if(motion.matches){if(frame)cancelAnimationFrame(frame);frame=0;resetPhone()}else{lastProgress=-1;schedule()}};
   const updateVisibility=()=>{el.classList.toggle('fl-page-hidden',document.hidden);if(!document.hidden)schedule()};
-  const selector='.fl-hero,.fl-overview,.fl-section-heading,.fl-feature,.fl-story-step,.fl-ribbon,.fl-step-grid article,.fl-security,.fl-final,.fl-motion-showcase,.fl-end-wordmark,.fl-end-grid';
+  const selector='.fl-hero,.fl-overview,.fl-section-heading,.fl-feature,.fl-ribbon,.fl-step-grid article,.fl-security,.fl-final,.fl-motion-showcase,.fl-end-wordmark,.fl-end-grid';
   const elements=Array.from(el.querySelectorAll<HTMLElement>(selector));
-  const observer=typeof IntersectionObserver!=='undefined'?new IntersectionObserver(entries=>{for(const entry of entries){const target=entry.target as HTMLElement;target.classList.toggle('fl-in-view',entry.isIntersecting);if(entry.isIntersecting&&!target.matches('.fl-story-step,.fl-ribbon')){target.classList.add('fl-revealed');}if(target===hero){active=entry.isIntersecting;if(active)schedule();}}},{threshold:0.08}):null;
-  if(observer)elements.forEach(node=>observer.observe(node));else elements.forEach(node=>{node.classList.add('fl-in-view');if(!node.matches('.fl-story-step,.fl-ribbon'))node.classList.add('fl-revealed')});
+  const observer=typeof IntersectionObserver!=='undefined'?new IntersectionObserver(entries=>{for(const entry of entries){const target=entry.target as HTMLElement;target.classList.toggle('fl-in-view',entry.isIntersecting);if(entry.isIntersecting&&!target.matches('.fl-ribbon')){target.classList.add('fl-revealed');}if(target===hero){active=entry.isIntersecting;if(active)schedule();}}},{threshold:0.08}):null;
+  if(observer)elements.forEach(node=>observer.observe(node));else elements.forEach(node=>{node.classList.add('fl-in-view');if(!node.matches('.fl-ribbon'))node.classList.add('fl-revealed')});
   window.addEventListener('scroll',schedule,{passive:true});window.addEventListener('resize',reset,{passive:true});
   motion.addEventListener('change',reset);document.addEventListener('visibilitychange',updateVisibility);updateVisibility();
   return()=>{observer?.disconnect();window.removeEventListener('scroll',schedule);window.removeEventListener('resize',reset);motion.removeEventListener('change',reset);document.removeEventListener('visibilitychange',updateVisibility);if(frame)cancelAnimationFrame(frame);resetPhone()};
@@ -306,5 +270,6 @@ export default function Landing(){
  <footer className="fl-end-footer"><div className="fl-container fl-end-content"><div className="fl-end-grid"><div className="fl-end-brand"><Logo/><p>{lang==='id'?'Satu tempat untuk mencatat, memahami, dan merencanakan keuangan pribadi.':'One place to record, understand, and plan your personal finances.'}</p><a className="fl-end-open" href="/app">{t.open}<ArrowUpRight size={15}/></a></div><nav className="fl-end-column" aria-label={lang==='id'?'Pencatatan':'Recording'}><h3>{lang==='id'?'Pencatatan':'Recording'}</h3><a href="#feature-accounts">{t.accounts}</a><a href="#feature-capture">{t.receipt}</a><a href="#feature-capture">{t.voice}</a><a href="#feature-cashflow">{t.cashflow}</a></nav><nav className="fl-end-column" aria-label={lang==='id'?'Perencanaan':'Planning'}><h3>{lang==='id'?'Perencanaan':'Planning'}</h3><a href="#feature-goals">{t.saving}</a><a href="#feature-goals">{lang==='id'?'Anggaran & wishlist':'Budgets & wishlist'}</a><a href="#feature-insight">Smart Insight</a><a href="#features">{lang==='id'?'Semua fitur':'All features'}</a></nav><nav className="fl-end-column" aria-label={lang==='id'?'Tentang Finora':'About Finora'}><h3>{lang==='id'?'Tentang Finora':'About Finora'}</h3><a href="#how">{t.nav[1]}</a><a href="#faq">FAQ</a><a href="#privacy">{lang==='id'?'Privasi & keamanan':'Privacy & security'}</a><a href="#top">{lang==='id'?'Kembali ke atas':'Back to top'}</a></nav></div><div className="fl-end-bottom"><small>© 2026 Finora. {lang==='id'?'Hak cipta dilindungi.':'All rights reserved.'}</small><div className="fl-end-legal"><a href="#privacy">{lang==='id'?'Privasi & keamanan':'Privacy & security'}</a><a href="#faq">{lang==='id'?'Bantuan':'Help'}</a></div><div className="fl-end-language"><span>{t.language}</span><div className="fl-language" aria-label={lang==='id'?'Bahasa footer':'Footer language'}><button type="button" aria-pressed={lang==='id'} onClick={()=>changeLang('id')}>ID</button><button type="button" aria-pressed={lang==='en'} onClick={()=>changeLang('en')}>EN</button></div></div></div><p className="fl-end-disclaimer">{t.footer}</p></div><div className="fl-end-wordmark" aria-hidden="true">finora<span>.</span></div></footer>
  </div>
 }
+
 
 
