@@ -14,19 +14,19 @@ const dayDiff=(a:string,b:string)=>(Date.parse(a+'T00:00:00Z')-Date.parse(b+'T00
 const rp=(n:number)=>'Rp'+Math.round(n).toLocaleString('id-ID');
 const amount=(r:RecordItem)=>Number.isFinite(r.amount)?r.amount:0;
 export function notificationRules(workspace:Workspace,preferences:Preferences,day:string):NotificationItem[]{
- const out:NotificationItem[]=[];const get=(k:string)=>workspace[k]||[];const month=day.slice(0,7);const current=get('tx').filter(t=>t.date?.startsWith(month));const expense=current.filter(t=>t.type==='expense').reduce((s,t)=>s+amount(t),0);const income=current.filter(t=>t.type==='income').reduce((s,t)=>s+amount(t),0);
+ const out:NotificationItem[]=[];const get=(k:string)=>workspace[k]||[];const month=day.slice(0,7);const posted=get('tx').filter(t=>!t.date||t.date<=day);const current=posted.filter(t=>t.date?.startsWith(month));const expense=current.filter(t=>t.type==='expense').reduce((s,t)=>s+amount(t),0);const income=current.filter(t=>t.type==='income').reduce((s,t)=>s+amount(t),0);
  const push=(kind:PrefKey,key:string,title:string,body:string)=>{if(preferences[kind])out.push({event_key:kind+':'+key,kind,title,body})};
  for(const [module,kind] of [['events','due'],['debts','debts']] as const){for(const r of get(module)){if(!r.date||!/^\d{4}-\d{2}-\d{2}$/.test(r.date))continue;const d=dayDiff(r.date,day);if([0,1,3,7].includes(d))push(kind,r.id+':'+r.date+':'+d,d===0?'Jatuh tempo hari ini':'Pengingat H-'+d,r.name+' · '+rp(amount(r))+' · '+r.date)}}
  for(const r of get('goals')){if(!r.target||r.target<=0)continue;const p=amount(r)/r.target*100;const tier=[100,75,50,25].find(n=>p>=n);if(tier)push('goals',r.id+':'+r.target+':'+tier,'Target tabungan '+tier+'% tercapai',r.name+' · '+rp(amount(r))+' dari '+rp(r.target))}
  for(const r of get('budgets')){const spent=current.filter(t=>t.type==='expense'&&t.category===r.name).reduce((s,t)=>s+amount(t),0);if(r.amount>0&&spent>=r.amount*.8){const tier=spent>=r.amount?100:80;push('budget',r.id+':'+month+':'+tier,tier===100?'Batas anggaran terlampaui':'Anggaran mencapai 80%',r.name+' · '+rp(spent)+' dari '+rp(r.amount))}}
  if(income>0&&expense>=income*.8){const tier=expense>=income?100:80;push('overspend',month+':'+tier,tier===100?'Pengeluaran mencapai atau melebihi pemasukan':'Pengeluaran mencapai 80% pemasukan','Bulan ini: '+rp(expense)+' keluar dari '+rp(income)+' pemasukan tercatat.') }
- const balance=get('accounts').reduce((s,r)=>s+(r.initial||0),0)+get('tx').reduce((s,t)=>s+(t.type==='income'?amount(t):t.type==='expense'?-amount(t):0),0);
+ const balance=get('accounts').reduce((s,r)=>s+(r.initial||0),0)+posted.reduce((s,t)=>s+(t.type==='income'?amount(t):t.type==='expense'?-amount(t):0),0);
  const reserved=get('goals').reduce((s,r)=>s+amount(r),0)+get('debts').filter(r=>r.category==='Utang').reduce((s,r)=>s+amount(r),0)+get('events').filter(r=>r.date&&r.date>=day).reduce((s,r)=>s+amount(r),0);
  const safe=Math.max(0,balance-reserved);
  if(get('accounts').length&&safe<=Math.max(0,balance*.1))push('safe',day,'Dana aman menipis','Estimasi Safe to Spend: '+rp(safe)+'. Periksa tagihan dan target.');
  if(!get('tx').some(t=>t.date===day))push('daily',day,'Sudah catat keuangan hari ini?','Catat transaksi terbaru agar ringkasan tetap akurat.');
  const weekday=new Date(day+'T00:00:00Z').getUTCDay();
- if(weekday===1)push('weekly',day,'Ringkasan minggu ini','Pemasukan bulan berjalan '+rp(income)+' · pengeluaran '+rp(expense)+'. Buka laporan untuk detail.');
+ if(weekday===1){const start=new Date(Date.parse(day+'T00:00:00Z')-7*86400000).toISOString().slice(0,10);const end=new Date(Date.parse(day+'T00:00:00Z')-86400000).toISOString().slice(0,10);const week=posted.filter(t=>t.date&&t.date>=start&&t.date<=end);const inc=week.filter(t=>t.type==='income').reduce((s,t)=>s+amount(t),0);const out=week.filter(t=>t.type==='expense').reduce((s,t)=>s+amount(t),0);push('weekly',day,'Ringkasan minggu lalu',start+' – '+end+' · Pemasukan '+rp(inc)+' · pengeluaran '+rp(out)+'. Buka laporan untuk detail.')}
  if(day.endsWith('-01')){push('monthly',month,'Bulan baru, rencana baru','Tinjau laporan bulan sebelumnya dan anggaran bulan ini.');push('payday',month,'Pengingat gajian','Jika sudah menerima gaji, catat pemasukan dan alokasikan tabungan.')}
  return out.slice(0,50)
 }
@@ -37,3 +37,4 @@ export function transactionNotifications(previous:Workspace,next:Workspace,prefs
  const accounts=new Map((next.accounts||[]).map(a=>[a.id,a.name]));
  return (next.tx||[]).filter(t=>!before.has(t.id)&&t.amount>0&&(t.type==='income'||t.type==='expense')&&prefs[t.type]).map(t=>({event_key:t.type+':'+t.id,kind:t.type as 'income'|'expense',title:t.type==='income'?'Pemasukan baru':'Pengeluaran baru',body:t.name+' · '+rp(t.amount)+' · '+(t.type==='income'?'Ke ':'Dari ')+(accounts.get(t.account||'')||'rekening')+(t.date?' · '+t.date:'')}));
 }
+

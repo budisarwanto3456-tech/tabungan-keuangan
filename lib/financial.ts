@@ -19,9 +19,11 @@ export function canonical(v:any):string{
  return '{'+Object.keys(v).filter(k=>v[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}';
 }
 export const sameRecord=(a:any,b:any)=>canonical(a)===canonical(b);
-export function balances(data:Workspace):Map<string,number>{
+export const financialDay=(now=new Date())=>new Date(now.getTime()+7*3600000).toISOString().slice(0,10);
+export function balances(data:Workspace,asOf=financialDay()):Map<string,number>{
  const result=new Map<string,number>(data.accounts.map(a=>[a.id,a.initial]));
  for(const t of data.tx){
+  if(t.date>asOf)continue;
   if(result.has(t.account))result.set(t.account,result.get(t.account)!+(t.type==='income'?t.amount:-t.amount));
   if(t.type==='transfer'&&result.has(t.to))result.set(t.to,result.get(t.to)!+t.amount);
  }
@@ -32,7 +34,7 @@ export function fundAccount<T extends {id:string;name:string;initial:number}>(ac
  if(mode!=='income'||!money(account.initial,1))return {account,transaction:undefined};
  return {account:{...account,initial:0},transaction:{id:transactionId,name:('Dana awal '+account.name).slice(0,200),type:'income' as const,amount:account.initial,account:account.id,category:'Lainnya',date}};
 }
-export function validateWorkspace(data:any,previous?:Workspace):string|null{
+export function validateWorkspace(data:any,previous?:Workspace,asOf=financialDay()):string|null{
  if(!object(data))return 'Data tidak valid.';
  const ws=data as Workspace;
  const ids=new Map<string,Set<string>>();
@@ -61,6 +63,7 @@ export function validateWorkspace(data:any,previous?:Workspace):string|null{
     if([x.dateSource,x.timeSource].some(v=>v!==undefined&&!['receipt','scan'].includes(v)))return 'Sumber waktu transaksi tidak valid.';
     if(x.detail!==undefined&&x.detail!==''&&!str(x.detail,500))return 'Rincian transaksi maksimal 500 karakter.';
     if(!['income','expense','transfer'].includes(x.type)||!validDate(x.date))return 'Jenis atau tanggal transaksi tidak valid.';
+    if(x.date>asOf)return 'Tanggal transaksi tidak boleh melebihi hari ini (WIB). Gunakan Kalender untuk rencana pembayaran.';
     if(x.type==='expense'&&!EXPENSE_CATEGORIES.includes(x.category))return 'Kategori pengeluaran tidak valid.';
     if(x.type==='income'&&!INCOME_CATEGORIES.includes(x.category))return 'Kategori pemasukan tidak valid.';
     if(x.type==='transfer'&&x.category!=='Transfer')return 'Kategori transfer tidak valid.';
@@ -78,7 +81,7 @@ export function validateWorkspace(data:any,previous?:Workspace):string|null{
  if(ws.tx.some(t=>!accountIds.has(t.account)||(t.type==='transfer'&&(t.to===t.account||!accountIds.has(t.to)))))return 'Rekening transaksi atau tujuan transfer tidak valid.';
  const names=new Set<string>();
  for(const b of ws.budgets){if(names.has(b.name))return 'Kategori ini sudah memiliki anggaran.';names.add(b.name)}
- const next=balances(ws),before=previous?balances(previous):new Map<string,number>();
+ const next=balances(ws,asOf),before=previous?balances(previous,asOf):new Map<string,number>();
  for(const a of ws.accounts){
   const n=next.get(a.id)!;
   if(!Number.isFinite(n)||Math.abs(n)>LIMIT)return 'Saldo rekening melebihi batas.';
@@ -93,7 +96,7 @@ export function validateWorkspace(data:any,previous?:Workspace):string|null{
 }
 // Merge only independent record-level edits. Any concurrent edit to the same
 // record is a conflict, except identical outcomes. Preserve remote order first.
-export function mergeWorkspace<T>(base:T,local:T,remote:T):T|null{
+export function mergeWorkspace<T>(base:T,local:T,remote:T,asOf=financialDay()):T|null{
  const b=base as Workspace,l=local as Workspace,r=remote as Workspace;
  const merged:Row={};
  for(const k of MODULE_KEYS){
@@ -110,6 +113,7 @@ export function mergeWorkspace<T>(base:T,local:T,remote:T):T|null{
   }
   merged[k]=list;
  }
- return validateWorkspace(merged,r)?null:merged as T;
+ return validateWorkspace(merged,r,asOf)?null:merged as T;
 }
+
 

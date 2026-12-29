@@ -15,6 +15,10 @@ jobs:
     - run: node scripts/test-notifications.mjs
     - run: node scripts/test-notification-device.mjs
     - run: node --experimental-strip-types --test scripts/test-auth-methods.mjs
+    - run: node --experimental-strip-types scripts/test-release-p1.mjs
+    - run: node --experimental-strip-types scripts/test-voice-transcript.mjs
+    - run: node --experimental-strip-types --test scripts/test-email-otp.mjs
     - run: npm run build
+
 
 

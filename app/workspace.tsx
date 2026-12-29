@@ -6,12 +6,13 @@ import {useFinoraTheme} from './theme-preference';
 import CashFlowChart from './cash-flow-chart';
 import {FeatureShortcut, type FeatureIconName} from './feature-icons';
 import {summarizeMonth,pageOf} from '../lib/dashboard-summary';
+import {csvCell,snapshotConfirmed,recoveryDraft,parseRecoveryDraft} from '../lib/release-data';
 import {receiptExpense,type ResolvedReceipt} from '../lib/receipt';
 import AuthScreen,{type AuthStage,type EmailChallenge} from './auth-screen';
 import {MoneyLoader,SplashScreen} from './money-loader';
 
 import {UserRound} from 'lucide-react';
-import {balances, validateWorkspace, canonical, mergeWorkspace, fundAccount} from '../lib/financial';
+import {balances, validateWorkspace, canonical, mergeWorkspace, fundAccount, financialDay} from '../lib/financial';
 
 import {GoalArt,GoalPicker} from './goal-icons';
 import {TransactionArt,AccountArt} from './transaction-art';
@@ -36,7 +37,7 @@ function clearAppQuery(key:string){const url=new URL(window.location.href);url.s
 function rememberNotification(){try{sessionStorage.setItem(PENDING_NOTIFICATION,'1')}catch{}}
 function hasPendingNotification(){try{return sessionStorage.getItem(PENDING_NOTIFICATION)==='1'}catch{return false}}
 function forgetNotification(){try{sessionStorage.removeItem(PENDING_NOTIFICATION)}catch{}}
-const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}; const uid=()=>crypto.randomUUID();
+const today=()=>financialDay(); const uid=()=>crypto.randomUUID();
 const numberFormat=new Intl.NumberFormat('id-ID');
 const shortDate=new Intl.DateTimeFormat('id-ID',{day:'numeric',month:'short'}),longDate=new Intl.DateTimeFormat('id-ID',{day:'numeric',month:'short',year:'numeric'});
 const idr=(n:number)=>'Rp'+numberFormat.format(Math.round(n));
@@ -101,7 +102,10 @@ function App(){
  const [cloudUser,setCloudUser]=useState<{id:string,email:string,displayName?:string|null}|null>(null),[cloudConfigured,setCloudConfigured]=useState(false),[cloudRev,setCloudRev]=useState(0),[cloudSaved,setCloudSaved]=useState(''),[cloudMsg,setCloudMsg]=useState(''),[cloudBusy,setCloudBusy]=useState(false),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[register,setRegister]=useState(false);
  const [authStage,setAuthStage]=useState<AuthStage>('credentials'),[emailChallenge,setEmailChallenge]=useState<EmailChallenge|null>(null),[emailOtpReady,setEmailOtpReady]=useState(false);
  const dataRef=useRef(data),saveLock=useRef(false),retryCount=useRef(0);dataRef.current=data;
+ const recoveryContext=useRef({id:cloudUser?.id,cloudSaved,cloudBusy});recoveryContext.current={id:cloudUser?.id,cloudSaved,cloudBusy};
  const [feedback,setFeedback]=useState<ActionNotice|null>(null);
+ const [recoveryMessage,setRecoveryMessage]=useState('');
+ const recoveryInput=useRef<HTMLInputElement>(null);
  const [authChecked,setAuthChecked]=useState(false),[showLogin,setShowLogin]=useState(true),[onboard,setOnboard]=useState(false),[saveFailure,setSaveFailure]=useState('');
  const unreadNotifications=useNotificationBadge(cloudUser?.id);
  const {theme}=useFinoraTheme();
@@ -125,7 +129,7 @@ function App(){
  useEffect(()=>{if(!dirty)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[dirty]);
  const cloudRequest=async(path:string,method='GET',body?:unknown)=>{const r=await fetch(path,{method,cache:'no-store',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});const j=await r.json();if(!r.ok)throw Object.assign(new Error(j.error||'Koneksi gagal. Coba lagi.'),{status:r.status});return j};
  const applyCloud=(x:any)=>{retryCount.current=0;setData(x.data);setCloudRev(x.revision);setCloudSaved(JSON.stringify(x.data));setSaveFailure('')};
- const cloudAction=async(action:string,extra:Record<string,unknown>={})=>{if(cloudBusy)return;setCloudBusy(true);setCloudMsg('');try{if(action==='logout'){if(dirty&&!confirm('Keluar tanpa menyimpan perubahan terakhir?'))return;const pushEndpoint=cloudUser?await disconnectNotificationDevice(cloudUser.id):undefined;await cloudRequest('/api/auth','POST',{action,pushEndpoint});forgetNotification();setFeedback(null);setCloudUser(null);setShowLogin(true);setData(empty());setCloudSaved('');setCloudRev(0);setSaveFailure('');setPage('Overview');setModal(null);setForm({});setEdit(null);setPassword('');setAuthStage('credentials');setEmailChallenge(null);setOnboard(false)}else{const j=await cloudRequest('/api/auth','POST',{action,email,password,...extra});setPassword('');if(j.challenge){setEmailChallenge(j.challenge);setAuthStage('otp');return}if(j.reset){setEmailChallenge(null);setRegister(false);setAuthStage('reset-done');return}if(!j.user)throw Error('Akun belum dapat dimuat.');setEmailChallenge(null);setAuthStage('credentials');setCloudUser(j.user);setCloudConfigured(true);applyCloud(await cloudRequest('/api/workspace'));setShowLogin(false);setPage(p=>p==='Notifications'?p:'Overview')}}catch(e){if(action==='logout'&&cloudUser)pushDevice.resume(cloudUser.id);setCloudMsg((e as Error).message)}finally{setCloudBusy(false)}};
+ const cloudAction=async(action:string,extra:Record<string,unknown>={})=>{if(cloudBusy)return;setCloudBusy(true);setCloudMsg('');try{if(action==='logout'){if(dirty&&!confirm('Keluar tanpa menyimpan perubahan terakhir?'))return;const pushEndpoint=cloudUser?await disconnectNotificationDevice(cloudUser.id):undefined;await cloudRequest('/api/auth','POST',{action,pushEndpoint});forgetNotification();setFeedback(null);setRecoveryMessage('');setCloudUser(null);setShowLogin(true);setData(empty());setCloudSaved('');setCloudRev(0);setSaveFailure('');setPage('Overview');setModal(null);setForm({});setEdit(null);setPassword('');setAuthStage('credentials');setEmailChallenge(null);setOnboard(false)}else{const j=await cloudRequest('/api/auth','POST',{action,email,password,...extra});setPassword('');if(j.challenge){setEmailChallenge(j.challenge);setAuthStage('otp');return}if(j.reset){setEmailChallenge(null);setRegister(false);setAuthStage('reset-done');return}if(!j.user)throw Error('Akun belum dapat dimuat.');setEmailChallenge(null);setAuthStage('credentials');setCloudUser(j.user);setCloudConfigured(true);applyCloud(await cloudRequest('/api/workspace'));setShowLogin(false);setPage(p=>p==='Notifications'?p:'Overview')}}catch(e){if(action==='logout'&&cloudUser)pushDevice.resume(cloudUser.id);setCloudMsg((e as Error).message)}finally{setCloudBusy(false)}};
  const loadCloud=async()=>{if(cloudBusy||!cloudUser)return;if(dirty&&!confirm('Muat ulang dan buang perubahan yang belum disimpan?'))return;setCloudBusy(true);setCloudMsg('');try{applyCloud(await cloudRequest('/api/workspace'));setShowLogin(false);setToast('Data terbaru dimuat')}catch(e){setCloudMsg((e as Error).message)}finally{setCloudBusy(false)}};
  const finishOnboard=()=>{localStorage.setItem('finora-onboarded-v1','1');setOnboard(false)};
  const saveCloud=async()=>{
@@ -134,7 +138,9 @@ function App(){
   const snapshot=JSON.stringify(dataRef.current),base=JSON.parse(cloudSaved) as Data;
   try{
    const x=await cloudRequest('/api/workspace','PUT',{data:JSON.parse(snapshot),revision:cloudRev});
+   if(!Number.isSafeInteger(x.revision)||x.revision<=cloudRev)throw Error('Konfirmasi penyimpanan belum valid. Coba lagi.');
    retryCount.current=0;setCloudRev(x.revision);setCloudSaved(snapshot);
+   if(snapshotConfirmed(snapshot,dataRef.current)){setToast('');setFeedback({kind:'success',title:'Perubahan tersimpan',detail:'Data sudah dikonfirmasi server.'})}
    if(x.notificationCount>0)window.dispatchEvent(new Event('finora-notifications-changed'));
   }catch(e){
    const status=(e as any).status;
@@ -149,9 +155,9 @@ function App(){
      const merged=mergeWorkspace(mergeBase,local,latest.data as Data);
      if(!merged)throw new Error('Konflik pada catatan yang sama. Unduh salinan perubahan lokal sebelum memuat ulang.');
      retryCount.current=0;
-     setCloudRev(latest.revision);setCloudSaved(JSON.stringify(latest.data));setData(merged);
-     if(canonical(merged)===canonical(latest.data))setCloudSaved(JSON.stringify(merged));
-     setToast('Data antarperangkat diselaraskan');
+     setCloudRev(latest.revision);setCloudSaved(JSON.stringify(latest.data));dataRef.current=merged;setData(merged);
+     if(canonical(merged)===canonical(latest.data)){setCloudSaved(JSON.stringify(merged));setFeedback({kind:'success',title:'Perubahan tersimpan',detail:'Data sudah dikonfirmasi server.'})}
+     else setToast('Perubahan digabungkan, menunggu penyimpanan server');
     }catch(conflict){setSaveFailure((conflict as Error).message)}
    }else if((!status||status>=500)&&retryCount.current<3){
     retryCount.current++;setSaveFailure('Koneksi terputus. Perubahan masih ada; mencoba kembali.');
@@ -161,7 +167,7 @@ function App(){
  useEffect(()=>{
   if(!dirty||cloudBusy||showLogin)return;
   if(saveFailure&&!(saveFailure.startsWith('Koneksi terputus.')&&retryCount.current<=3))return;
-  const timer=setTimeout(()=>void saveCloud(),saveFailure?1000*2**retryCount.current:600);
+  const timer=setTimeout(()=>void saveCloud(),saveFailure?1000*2**retryCount.current:180);
   return()=>clearTimeout(timer);
  },[dirty,data,cloudBusy,saveFailure,showLogin,cloudRev]);
  useEffect(()=>{try{localStorage.removeItem('finora-demo');localStorage.removeItem('finora-mode');sessionStorage.removeItem('finora-guest');setDark(localStorage.getItem('finora-dark')==='true');setHidden(localStorage.getItem('finora-hidden')==='true')}catch{}setReady(true)},[]);
@@ -169,10 +175,11 @@ function App(){
  useEffect(()=>{if(toast){const t=setTimeout(()=>setToast(''),2500);return()=>clearTimeout(t)}},[toast]);
  useEffect(()=>{if(feedback){const t=setTimeout(()=>setFeedback(null),4500);return()=>clearTimeout(t)}},[feedback]);
  const money=(n:number)=>hidden?'Rp ••••••':idr(n);
- const accountBalances=useMemo(()=>balances(data),[data]);
- const balance=(a:Account)=>accountBalances.get(a.id)??a.initial;
  const day=today();
- const {income,expense,amounts}=useMemo(()=>summarizeMonth(data.tx,month),[data.tx,month]);
+ const accountBalances=useMemo(()=>balances(data,day),[data,day]);
+ const balance=(a:Account)=>accountBalances.get(a.id)??a.initial;
+ const postedTx=useMemo(()=>data.tx.filter(t=>t.date<=day),[data.tx,day]);
+ const {income,expense,amounts}=useMemo(()=>summarizeMonth(postedTx,month,day),[postedTx,month,day]);
  const {total,saved,debt,receivable,assets,upcoming}=useMemo(()=>({
   total:data.accounts.reduce((s,a)=>s+(accountBalances.get(a.id)??a.initial),0),
   saved:data.goals.reduce((s,g)=>s+g.amount,0),
@@ -182,6 +189,7 @@ function App(){
   upcoming:data.events.filter(e=>e.date&&e.date>=day).reduce((s,e)=>s+e.amount,0)
  }),[data,accountBalances,day]);
  const safe=Math.max(0,total-saved-debt-upcoming),net=total+assets+receivable-debt;
+ const allocationGap=Math.max(0,saved-Math.max(0,total));
  const breakdown=useMemo(()=>categories.map((name,i)=>({name,amount:amounts.get(name)||0,color:colors[i]})).filter(x=>x.amount>0).sort((a,b)=>b.amount-a.amount),[amounts]);
  const spent=(name:string)=>amounts.get(name)||0;
  const sortTx=useMemo(()=>[...data.tx].sort((a,b)=>(b.date+(b.time||'')).localeCompare(a.date+(a.time||''))),[data.tx]);
@@ -211,7 +219,7 @@ function App(){
   if(edit&&!(current[k] as any[]).some(x=>x.id===edit.id)){setErr('Catatan telah berubah. Buka kembali formulir.');return}
   const error=validateWorkspace(next,current);
   if(error){setErr(error);setFeedback({kind:'error',title:'Perubahan belum dicatat',detail:error});return}
-  dataRef.current=next;setData(next);setModal(null);setFeedback({kind:'success',title:fundingTx?'Dana awal dicatat':k==='tx'?(obj.type==='income'?'Pemasukan berhasil dicatat':obj.type==='transfer'?'Transfer berhasil dicatat':'Pengeluaran berhasil dicatat'):edit?'Perubahan berhasil dicatat':'Data berhasil ditambahkan',amount:k==='tx'?money(obj.amount):undefined,detail:k==='tx'?obj.name:'Sinkronisasi otomatis'});
+  dataRef.current=next;setData(next);setModal(null);setFeedback(null);
  };
  const remove=(k:keyof Data,id:string)=>{
   if(!confirm('Hapus data ini?'))return;
@@ -219,16 +227,36 @@ function App(){
   const next={...current,[k]:current[k].filter(x=>x.id!==id)};
   const error=validateWorkspace(next,current);
   if(error){setFeedback({kind:'error',title:'Data tidak dapat dihapus',detail:error});if(modal)setErr(error);return}
-  dataRef.current=next;setData(next);setModal(null);setFeedback({kind:'deleted',title:'Data berhasil dihapus',detail:'Sinkronisasi otomatis'});
+  dataRef.current=next;setData(next);setModal(null);setFeedback(null);
  };
  const exportDraft=()=>{
-  const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,exportedAt:new Date().toISOString(),data:dataRef.current},null,2)],{type:'application/json'}));
+  const url=URL.createObjectURL(new Blob([JSON.stringify(recoveryDraft(cloudUser!.id,JSON.parse(cloudSaved),dataRef.current))],{type:'application/json'}));
   const a=document.createElement('a');a.href=url;a.download='finora-perubahan-lokal-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  };
- const exportCsv=()=>{const csv=['Tanggal,Nama,Jenis,Kategori,Nominal,Rekening,Tujuan,Rincian',...sortTx.map(t=>[t.date,t.name,t.type,t.category,t.amount,accountNames.get(t.account)||'',accountNames.get(t.to||'')||'',t.detail||''].map(v=>'"'+String(v).replaceAll('"','""')+'"').join(','))].join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='finora-transaksi.csv';a.click();URL.revokeObjectURL(a.href)};
+ const restoreDraft=async(file:File)=>{
+  setRecoveryMessage('');
+  if(!cloudUser||dirty||cloudBusy){setRecoveryMessage('Simpan perubahan saat ini terlebih dahulu.');return}
+  if(file.size>8_400_000){setRecoveryMessage('File pemulihan terlalu besar.');return}
+  try{
+   const raw=await file.text();
+   if(recoveryContext.current.id!==cloudUser.id||recoveryContext.current.cloudBusy||recoveryContext.current.cloudSaved!==cloudSaved||saveLock.current)return;
+   const restored=parseRecoveryDraft(raw,cloudUser.id);
+   if(!restored)throw Error('File pemulihan tidak valid atau bukan milik akun ini.');
+   const base=restored.base as Data,local=restored.local as Data;
+   if(validateWorkspace(base,base)||validateWorkspace(local,base))throw Error('Isi file pemulihan tidak valid.');
+   const remote=dataRef.current;
+   if(JSON.stringify(remote)!==cloudSaved)throw Error('Data berubah saat membaca file. Coba kembali.');
+   const merged=mergeWorkspace(base,local,remote);
+   if(!merged)throw Error('Ada konflik dengan data terbaru. File tidak diterapkan.');
+   if(canonical(merged)===canonical(remote)){setRecoveryMessage('Semua perubahan dalam file sudah tersimpan.');return}
+   if(!confirm('Gabungkan perubahan dari file pemulihan ini dengan data saat ini?'))return;
+   dataRef.current=merged;setData(merged);setSaveFailure('');setFeedback(null);setRecoveryMessage('Perubahan dipulihkan sebagai draft, menunggu penyimpanan server.');
+  }catch(e){if(recoveryContext.current.id===cloudUser.id)setRecoveryMessage((e as Error).message)}
+ };
+ const exportCsv=()=>{const csv=['Tanggal,Nama,Jenis,Kategori,Nominal,Rekening,Tujuan,Rincian',...sortTx.map(t=>[t.date,t.name,t.type,t.category,t.amount,accountNames.get(t.account)||'',accountNames.get(t.to||'')||'',t.detail||''].map(csvCell).join(','))].join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='finora-transaksi.csv';a.click();URL.revokeObjectURL(a.href)};
  const actions=(k:keyof Data,x:any)=><div className="actions"><button aria-label="Edit" onClick={()=>open(k,x)}><Pencil size={15}/></button><button aria-label="Hapus" onClick={()=>remove(k,x.id)}><Trash2 size={15}/></button></div>;
  const cardHead=(title:string,sub?:string,right?:React.ReactNode)=><div className="card-head"><div><h3>{title}</h3>{sub&&<p>{sub}</p>}</div>{right}</div>;
- const txList=(list:Tx[],full=false)=>!mobile?<div className="table-wrap desktop-tx"><table><thead><tr><th>Transaksi</th><th>Kategori</th><th>Rekening</th><th>Tanggal</th><th className="amount">Nominal</th>{full&&<th/>}</tr></thead><tbody>{list.length===0&&<tr><td colSpan={6} className="empty">Belum ada transaksi.</td></tr>}{list.map(t=>{return <tr key={t.id}><td><div className="tx-name"><TransactionArt type={t.type} category={t.category} name={t.name} account={accountById.get(t.account)}/><div><strong>{t.name}</strong>{t.detail&&<small style={{display:'block',whiteSpace:'normal',overflowWrap:'anywhere'}}>{t.detail}</small>}<small>{t.type==='income'?'Pemasukan':t.type==='expense'?'Pengeluaran':'Transfer'}</small></div></div></td><td>{t.category||'Transfer'}</td><td>{accountNames.get(t.account)||'—'}{t.type==='transfer'?' → '+(accountNames.get(t.to||'')||'—'):''}</td><td>{shortDate.format(new Date(t.date+'T12:00:00'))}{t.time&&<small style={{display:'block'}}>{t.time}{t.timeSource==='scan'?' · scan':''}</small>}</td><td className={'amount flow-amount flow-'+t.type}>{t.type==='income'?'+':t.type==='expense'?'-':''}{money(t.amount)}</td>{full&&<td>{actions('tx',t)}</td>}</tr>})}</tbody></table></div>:<div className="mobile-tx">{!list.length&&<p className="empty">Belum ada transaksi.</p>}{list.map(t=><button key={t.id} className="tx-mobile-row" onClick={()=>open('tx',t)}><span className="finora-tx-mobile-name"><TransactionArt type={t.type} category={t.category} name={t.name} account={accountById.get(t.account)}/><span className="finora-tx-mobile-copy"><strong>{t.name}</strong>{t.detail&&<small style={{display:'block',whiteSpace:'normal',overflowWrap:'anywhere'}}>{t.detail}</small>}<small>{longDate.format(new Date(t.date+'T12:00:00'))}{t.time?' · '+t.time+(t.timeSource==='scan'?' (scan)':''):''}</small></span></span><b className={'flow-amount flow-'+t.type}>{t.type==='income'?'+':t.type==='expense'?'-':''}{money(t.amount)}</b></button>)}</div>;
+ const txList=(list:Tx[],full=false)=>!mobile?<div className="table-wrap desktop-tx"><table><thead><tr><th>Transaksi</th><th>Kategori</th><th>Rekening</th><th>Tanggal</th><th className="amount">Nominal</th>{full&&<th/>}</tr></thead><tbody>{list.length===0&&<tr><td colSpan={6} className="empty">Belum ada transaksi.</td></tr>}{list.map(t=>{return <tr key={t.id}><td><div className="tx-name"><TransactionArt type={t.type} category={t.category} name={t.name} account={accountById.get(t.account)}/><div><strong>{t.name}</strong>{t.detail&&<small style={{display:'block',whiteSpace:'normal',overflowWrap:'anywhere'}}>{t.detail}</small>}<small>{t.type==='income'?'Pemasukan':t.type==='expense'?'Pengeluaran':'Transfer'}{t.date>day?' · Belum dihitung dalam saldo':''}</small></div></div></td><td>{t.category||'Transfer'}</td><td>{accountNames.get(t.account)||'—'}{t.type==='transfer'?' → '+(accountNames.get(t.to||'')||'—'):''}</td><td>{shortDate.format(new Date(t.date+'T12:00:00'))}{t.time&&<small style={{display:'block'}}>{t.time}{t.timeSource==='scan'?' · scan':''}</small>}</td><td className={'amount flow-amount flow-'+t.type}>{t.type==='income'?'+':t.type==='expense'?'-':''}{money(t.amount)}</td>{full&&<td>{actions('tx',t)}</td>}</tr>})}</tbody></table></div>:<div className="mobile-tx">{!list.length&&<p className="empty">Belum ada transaksi.</p>}{list.map(t=><button key={t.id} className="tx-mobile-row" onClick={()=>open('tx',t)}><span className="finora-tx-mobile-name"><TransactionArt type={t.type} category={t.category} name={t.name} account={accountById.get(t.account)}/><span className="finora-tx-mobile-copy"><strong>{t.name}</strong>{t.detail&&<small style={{display:'block',whiteSpace:'normal',overflowWrap:'anywhere'}}>{t.detail}</small>}<small>{longDate.format(new Date(t.date+'T12:00:00'))}{t.date>day?' · Terjadwal':''}{t.time?' · '+t.time+(t.timeSource==='scan'?' (scan)':''):''}</small></span></span><b className={'flow-amount flow-'+t.type}>{t.type==='income'?'+':t.type==='expense'?'-':''}{money(t.amount)}</b></button>)}</div>;
  const goalRows=()=>data.goals.length?data.goals.map(g=><div className="goal" key={g.id}><div className="goal-top"><span className="goal-icon"><GoalArt value={g.category}/></span><div><strong>{g.name}</strong><small>{money(g.amount)} / {money(g.target||0)}</small></div><b>{Math.round(g.amount/(g.target||1)*100)}%</b></div><div className="progress"><div style={{width:Math.min(100,g.amount/(g.target||1)*100)+'%'}}/></div></div>):<div className="empty">Belum ada target tabungan.</div>;
  const monthLabel=new Date(month+'-01T12:00:00').toLocaleDateString('id-ID',{month:'long',year:'numeric'});
  let acc=0;const donut=breakdown.map(x=>{const st=acc;acc+=x.amount/(expense||1)*100;return x.color+' '+st+'% '+acc+'%'}).join(',');
@@ -241,7 +269,7 @@ function App(){
   const next={...current,tx:[...current.tx,result.transaction]};
   const error=validateWorkspace(next,current);
   if(error){setFeedback({kind:'error',title:'Transaksi belum dicatat',detail:error});return error;}
-  dataRef.current=next;setData(next);setFeedback({kind:'success',title:result.transaction.type==='transfer'?'Transfer berhasil dicatat':result.transaction.type==='income'?'Pemasukan berhasil dicatat':'Pengeluaran berhasil dicatat',amount:money(result.transaction.amount),detail:result.transaction.name});
+  dataRef.current=next;setData(next);setFeedback(null);
   navigate('Transaksi');return null;
  };
  
@@ -253,7 +281,7 @@ function App(){
   const transaction:Tx={id:uid(),name:draft.name,amount:draft.amount,type:draft.type,category:draft.category,account,date};
   const next={...current,tx:[...current.tx,transaction]};const error=validateWorkspace(next,current);
   if(error)return error;
-  dataRef.current=next;setData(next);setFeedback({kind:'success',title:draft.type==='income'?'Pemasukan berhasil dicatat':'Pengeluaran berhasil dicatat',amount:money(draft.amount),detail:draft.name});
+  dataRef.current=next;setData(next);setFeedback(null);
   navigate('Transaksi');return null;
  };
  const insightText=breakdown.length?('Pengeluaran terbesar bulan ini adalah '+breakdown[0].name+' ('+money(breakdown[0].amount)+'). Cek anggaran untuk menjaga arus kas.'): 'Tambahkan transaksi untuk mendapatkan analisis pengeluaran.';
@@ -267,12 +295,13 @@ function App(){
  {menu&&<div className="overlay" onClick={()=>setMenu(false)}/>}
  <main><header className="topbar"><div className="breadcrumb"><button className="mobile-menu" aria-label="Beranda Finora" onClick={()=>navigate('Overview')}><img src="/brand/logo-192.png" alt="Finora" width={35} height={35}/></button><span>Keuangan pribadi</span><ChevronRight size={15}/><b>{(page==='Notifications'?'Notifikasi':page==='Scan'?'Scan struk':nav.find(n=>n[0]===page)?.[1])}</b></div></header>
  <div className="content"><div className="page-heading release-heading"><div className="page-title-group">{page==='Overview'?<img className="mobile-page-logo" src="/brand/logo-192.png" alt="" width={38} height={38}/>:<button className="mobile-back" aria-label={page==='Notifications'?'Kembali ke akun':'Kembali ke beranda'} onClick={()=>navigate(page==='Notifications'?'Akun':'Overview')}><ChevronLeft size={23}/></button>}<div><h1>{page==='Overview'?'Beranda':(page==='Notifications'?'Notifikasi':page==='Scan'?'Scan struk':nav.find(n=>n[0]===page)?.[1])}</h1>{page==='Overview'&&<p>Keuangan pribadi</p>}</div></div>{page==='Overview'&&<button className="mobile-profile" aria-label="Buka pengaturan akun" onClick={()=>navigate('Akun')}><span>{(cloudUser.displayName||cloudUser.email).slice(0,1).toUpperCase()}</span></button>}</div>
- {dirty&&<div className={'save-indicator '+(saveFailure?'save-error':'')} role="status">{saveFailure?<><AlertCircle size={16}/><span>{saveFailure}</span><button className="btn" onClick={exportDraft}>Unduh salinan</button><button className="btn" onClick={()=>{retryCount.current=0;void saveCloud()}} disabled={cloudBusy}>Coba lagi</button></>:<><MoneyLoader small label="Menyimpan perubahan"/>Menyimpan perubahan…</>}</div>}
+ {allocationGap>0&&['Overview','Tabungan','Simulasi','Rekening'].includes(page)&&<div className="save-indicator save-error" role="status"><AlertCircle size={16}/><span>Alokasi tabungan melebihi saldo tersedia sebesar {money(allocationGap)}. Periksa kembali target tabungan.</span><button className="btn" onClick={()=>navigate('Tabungan')}>Lihat tabungan</button></div>}
+ {dirty&&<div className={'save-indicator '+(saveFailure?'save-error':'')} role="status">{saveFailure?<><AlertCircle size={16}/><span>{saveFailure}</span><button className="btn" onClick={exportDraft}>Unduh salinan</button><button className="btn" onClick={()=>{retryCount.current=0;void saveCloud()}} disabled={cloudBusy}>Coba lagi</button></>:<><MoneyLoader small label="Menyimpan perubahan"/>Menunggu konfirmasi penyimpanan server…<button className="btn" onClick={exportDraft}>Unduh draft</button></>}</div>}
  {page==='Overview'&&<><div className="stats-grid">{stats.filter(s=>!mobile||s.cls!=='saving-stat').map(s=><div className={'stat '+s.cls} key={s.title}><div className="stat-top"><span>{s.title}</span><span className="stat-icon"><s.icon size={21}/></span></div><h2>{money(s.value)}</h2><div className="stat-caption">{s.cls==='income-stat'?<TrendingUp size={14}/>:s.cls==='expense-stat'?<ArrowUpRight size={14}/>:<span className="tiny-dot"/>}{s.caption}</div></div>)}</div>
  <section className="card quick-menu"><div className="card-head"><div><h3>Fitur lainnya</h3></div></div><div className="quick-actions">
    {quickTransactionIcons.map(([label,type])=><FeatureShortcut desktopOnly key={type} icon={type} label={label} onSelect={()=>open('tx',undefined,{type,category:type==='income'?'Gaji':type==='transfer'?'Transfer':categories[0]})}/>)}
    {nav.map(([key,label])=>{const icon=quickPageIcons[key];return icon?<FeatureShortcut desktopOnly={key==='Scan'||key==='Rekening'} key={key} icon={icon} label={label} onSelect={()=>navigate(key)}/>:null})}
- </div></section><div className="dashboard-grid"><CashFlowChart transactions={data.tx} month={month} money={money} hidden={hidden}/>
+ </div></section><div className="dashboard-grid"><CashFlowChart transactions={postedTx} month={month} money={money} hidden={hidden}/>
  {!mobile&&<><section className="card spending">{cardHead('Pengeluaran','Berdasarkan kategori',<button className="dots" onClick={()=>navigate('Laporan')}><MoreHorizontal size={20}/></button>)}<div className="donut" style={{background:donut?'conic-gradient('+donut+')':'#d5d6d9'}}><div><small>Total pengeluaran</small><strong>{money(expense)}</strong></div></div><div className="category-list">{breakdown.slice(0,4).map(x=><div key={x.name}><span><i style={{background:x.color}}/>{x.name}</span><b>{Math.round(x.amount/(expense||1)*100)}%</b></div>)}</div></section>
  <section className="card safe-card"><div className="safe-top"><span className="safe-icon"><ShieldCheck size={23}/></span><span className="safe-pill">SAFE TO SPEND</span></div><p>Uang aman dibelanjakan</p><h2>{money(safe)}</h2><small>Saldo dikurangi target yang sudah dialokasikan, utang, dan tagihan mendatang.</small><button onClick={()=>navigate('Simulasi')}>Simulasikan pengeluaran <ArrowRight size={16}/></button></section>
  <section className="card health-card">{cardHead('Kesehatan keuangan','Skor indikator Finora',<HeartPulse size={21}/>)}<div className="health-inner"><div className="score-ring" style={{background:'conic-gradient(#a6f300 '+score+'%, #a4a5aa55 0)'}}><div><b>{score}</b><small>/100</small></div></div><div><strong>{score>=70?'Sehat':score>=45?'Perlu perhatian':'Mulai perencanaan'}</strong><p>Indikator dari arus kas, tabungan, dan beban utang.</p></div></div><button className="text-link" onClick={()=>navigate('Insight')}>Lihat analisis <ArrowRight size={16}/></button></section>
@@ -287,24 +316,25 @@ function App(){
  {page==='Laporan'&&<><div className="mini-grid card">{info('Pemasukan',income,'income')}{info('Pengeluaran',expense,'expense')}{info('Arus kas bersih',income-expense,income-expense>=0?'income':'expense')}{info('Kekayaan bersih',net)}</div><div className="module-grid"><section className="card">{cardHead('Ringkasan kategori',monthLabel)}{breakdown.map(x=><div className="report-row" key={x.name}><div><span>{x.name}</span><b>{money(x.amount)}</b></div><div className="progress"><div style={{width:x.amount/(expense||1)*100+'%',background:x.color}}/></div></div>)}</section><section className="card">{cardHead('Ekspor laporan','Unduh seluruh transaksi')}<button className="btn primary" onClick={exportCsv}><Download size={17}/> Ekspor CSV</button><p className="note">CSV dapat dibuka dengan Excel atau Google Sheets.</p></section></div></>}
  {page==='Simulasi'&&<div className="module-grid"><section className="card">{cardHead('What-if simulator','Uji dampak pembelian terhadap saldo aman')}<label>Rencana pengeluaran<input type="number" min="0" value={sim} onChange={e=>setSim(Math.max(0,Number(e.target.value)))}/></label><input type="range" min="0" max={Math.max(10000000,safe)} step="100000" value={sim} onChange={e=>setSim(Number(e.target.value))}/><div className="mini-grid">{info('Dana aman saat ini',safe)}{info('Sisa dana aman',safe-sim)}</div><p className={'note '+(safe-sim<0?'warning':'')}>{safe-sim>=0?'Pembelian berada dalam batas estimasi dana aman.':'Pembelian melebihi estimasi dana aman.'} Ini simulasi, tidak memindahkan uang.</p></section><section className="card">{cardHead('Pembagian gaji','Alokasi tabungan dari pemasukan')}<label>Gaji bulanan<input type="number" min="0" value={salary} onChange={e=>setSalary(Math.max(0,+e.target.value))}/></label><label>Persentase tabungan: {alloc}%<input type="range" min="0" max="100" value={alloc} onChange={e=>setAlloc(+e.target.value)}/></label><div className="mini-grid">{info('Alokasi tabungan',salary*alloc/100)}{info('Sisa kebutuhan',salary*(100-alloc)/100)}</div><p className="note">Alokasi bersifat simulasi virtual.</p></section><section className="card">{cardHead('Proyeksi saldo 30 hari','Estimasi sederhana dengan pola bulan ini')}{info('Estimasi saldo',total+income-expense-upcoming)}<p className="note">Mengasumsikan arus kas bulan ini berulang dan jadwal mendatang dibayar; bukan prediksi pasti.</p></section><section className="card">{cardHead('Dana bertahan','Estimasi tanpa pemasukan')}<h2>{expense>0?(Math.max(0,total-debt)/expense).toFixed(1)+' bulan':'Belum tersedia'}</h2><p className="note">Berdasarkan pengeluaran periode dan saldo setelah utang.</p></section></div>}
  {page==='Insight'&&<div className="module-grid"><section className="card"><div className="insight-icon"><Sparkles size={25}/></div>{cardHead('Analisis otomatis','Berbasis aturan dan transaksi tercatat')}<p>{insightText}</p><p>Rasio tabungan terhadap saldo: {total>0?Math.round(saved/total*100):0}%.</p><p>Skor indikator: {score}/100 (bukan penilaian profesional).</p><h3>Money leak detector</h3>{breakdown.filter(x=>data.budgets.some(b=>b.name===x.name&&x.amount>b.amount)).map(x=><p className="warning" key={x.name}>{x.name} melebihi anggaran.</p>)}<hr className="ai-divider"/><h3><Sparkles size={17}/> Analisis cerdas Finora</h3><p className="note">Hanya kategori umum, rasio dalam persen, dan skor dikirim saat tombol ditekan. Nama, foto struk, email, rekening dan nominal asli tidak dikirim. Maksimal 5 analisis/akun/hari.</p>{!cloudUser?<button className="btn" onClick={()=>{setOnboard(false);setShowLogin(true)}}>Login untuk menggunakan AI</button>:<button className="btn primary" disabled={!aiConfigured||aiBusy} onClick={runInsight}><Sparkles size={17}/>{aiBusy?'Menganalisis...':'Kirim ringkasan & analisis AI'}</button>}{!aiConfigured&&<p className="note">Analisis cerdas belum tersedia saat ini. Ringkasan otomatis tetap tersedia.</p>}{aiError&&<p className="warning" role="alert">{aiError}</p>}{aiAnswer&&<div className="ai-answer" role="status"><InsightAnswer text={aiAnswer}/><p className="note">Saran AI dapat keliru. Periksa kembali sebelum bertindak.</p></div>}</section></div>}
- {page==='Akun'&&<AccountPage key={cloudUser.id} email={cloudUser.email} displayName={cloudUser.displayName} onNameChange={displayName=>setCloudUser(u=>u?{...u,displayName}:u)} dark={dark} hidden={hidden} onDark={()=>setDark(!dark)} onHidden={()=>setHidden(!hidden)} unread={unreadNotifications} onNotifications={()=>navigate('Notifications')} onLogout={()=>cloudAction('logout')} onReload={loadCloud} onSave={saveCloud} onExport={()=>{const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,exportedAt:new Date().toISOString(),data},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='finora-data-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}} busy={cloudBusy} dirty={dirty} saveFailure={saveFailure} message={cloudMsg}/> }
+ {page==='Akun'&&<><AccountPage key={cloudUser.id} email={cloudUser.email} displayName={cloudUser.displayName} onNameChange={displayName=>setCloudUser(u=>u?{...u,displayName}:u)} dark={dark} hidden={hidden} onDark={()=>setDark(!dark)} onHidden={()=>setHidden(!hidden)} unread={unreadNotifications} onNotifications={()=>navigate('Notifications')} onLogout={()=>cloudAction('logout')} onReload={loadCloud} onSave={saveCloud} onExport={()=>{const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,exportedAt:new Date().toISOString(),data},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='finora-data-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}} busy={cloudBusy} dirty={dirty} saveFailure={saveFailure} message={cloudMsg}/><section className="card account-panel"><h3>Pemulihan perubahan lokal</h3><p className="note">Gunakan file pemulihan yang diunduh saat terjadi kegagalan simpan. File berisi catatan pribadi; simpan di tempat aman.</p><button type="button" className="btn" disabled={dirty||cloudBusy} onClick={()=>recoveryInput.current?.click()}><Download size={16}/> Pilih file pemulihan</button><input ref={recoveryInput} hidden type="file" accept=".json,application/json" disabled={dirty||cloudBusy} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void restoreDraft(file)}}/>{recoveryMessage&&<p role="status">{recoveryMessage}</p>}</section></> }
  </div></main>
  <nav className="bottom-nav" aria-label="Navigasi utama">{([['Overview','Beranda',Home],['Transaksi','Transaksi',ReceiptText],['Scan','Scan',ScanLine],['Rekening','Rekening',Wallet],['Akun','Akun',UserRound]] as const).map(([key,label,I])=><button key={key} className={(page===key||(key==='Akun'&&page==='Notifications')?'active ':'')+(key==='Scan'?'scan-tab':'')} aria-current={page===key||(key==='Akun'&&page==='Notifications')?'page':undefined} onClick={()=>navigate(key)}><span><I size={key==='Scan'?29:22}/></span><small>{label}</small></button>)}</nav>
  {modal&&<div className="modal-backdrop" onClick={()=>setModal(null)}><div className="modal" onClick={e=>e.stopPropagation()}><div className="card-head"><div><h2>{edit?'Edit':'Tambah'} {({tx:'transaksi',accounts:'rekening',goals:'target tabungan',budgets:'anggaran',debts:'utang / piutang',assets:'aset',events:'jadwal',wish:'wishlist'} as any)[modal]}</h2><p>Lengkapi detail di bawah ini.</p></div><button className="icon-btn" onClick={()=>setModal(null)}><X/></button></div><form onSubmit={e=>{e.preventDefault();save()}}>{modal==='tx'&&<div className="segmented">{['expense','income','transfer'].map(t=><button type="button" key={t} className={form.type===t?'selected':''} onClick={()=>{change('type',t);change('category',t==='income'?'Gaji':t==='transfer'?'Transfer':categories[0])}}>{t==='expense'?'Pengeluaran':t==='income'?'Pemasukan':'Transfer'}</button>)}</div>}
  {modal==='budgets'?<label>Kategori<select value={form.name} onChange={e=>change('name',e.target.value)}><option value="">Pilih kategori</option>{categories.map(c=><option key={c}>{c}</option>)}</select></label>:<label>Nama<input required placeholder="Contoh: Belanja bulanan" value={form.name} onChange={e=>change('name',e.target.value)}/></label>}
- {modal==='accounts'?<><label>Jenis rekening<select value={form.type} onChange={e=>change('type',e.target.value)}><option>Bank</option><option>E-wallet</option><option>Cash</option></select></label><label>{edit?'Saldo sebelum transaksi (Rp)':'Dana awal rekening (Rp)'}<input type="number" min="0" step="1" value={form.initial} onChange={e=>change('initial',e.target.value)}/></label>{Number(form.initial)>0&&<><label>Catat dana awal sebagai<select value={form.fundingMode||'opening'} onChange={e=>change('fundingMode',e.target.value)}><option value="income">Pemasukan (uang baru masuk)</option><option value="opening">Saldo awal (uang sudah dimiliki)</option></select></label>{form.fundingMode==='income'?<><label>Tanggal pemasukan<input required type="date" value={form.fundingDate||today()} onChange={e=>change('fundingDate',e.target.value)}/></label><p className="note">Nominal ini masuk ke riwayat transaksi dan laporan pemasukan pada tanggal terpilih. Saldo rekening hanya bertambah sekali.</p></>:<p className="note">Saldo awal menambah total saldo saja, bukan pemasukan. Jika uang berasal dari rekening Finora lain, gunakan fitur Transfer.</p>}</>}{edit&&<p className="note">Untuk mencatat uang baru setelah rekening dibuat, gunakan Transaksi. Pengubahan saldo sebelum transaksi tidak mengubah transaksi lama.</p>}</>:<label>{modal==='goals'?'Dana terkumpul':'Nominal (Rp)'}<input required type="number" min={modal==='goals'?0:1} value={form.amount} onChange={e=>change('amount',e.target.value)}/></label>}
+ {modal==='accounts'?<><label>Jenis rekening<select value={form.type} onChange={e=>change('type',e.target.value)}><option>Bank</option><option>E-wallet</option><option>Cash</option></select></label><label>{edit?'Saldo sebelum transaksi (Rp)':'Dana awal rekening (Rp)'}<input type="number" min="0" step="1" value={form.initial} onChange={e=>change('initial',e.target.value)}/></label>{Number(form.initial)>0&&<><label>Catat dana awal sebagai<select value={form.fundingMode||'opening'} onChange={e=>change('fundingMode',e.target.value)}><option value="income">Pemasukan (uang baru masuk)</option><option value="opening">Saldo awal (uang sudah dimiliki)</option></select></label>{form.fundingMode==='income'?<><label>Tanggal pemasukan<input required type="date" value={form.fundingDate||today()} max={day} onChange={e=>change('fundingDate',e.target.value)}/></label><p className="note">Nominal ini masuk ke riwayat transaksi dan laporan pemasukan pada tanggal terpilih. Saldo rekening hanya bertambah sekali.</p></>:<p className="note">Saldo awal menambah total saldo saja, bukan pemasukan. Jika uang berasal dari rekening Finora lain, gunakan fitur Transfer.</p>}</>}{edit&&<p className="note">Untuk mencatat uang baru setelah rekening dibuat, gunakan Transaksi. Pengubahan saldo sebelum transaksi tidak mengubah transaksi lama.</p>}</>:<label>{modal==='goals'?'Dana terkumpul':'Nominal (Rp)'}<input required type="number" min={modal==='goals'?0:1} value={form.amount} onChange={e=>change('amount',e.target.value)}/></label>}
  {modal==='tx'&&<><label>Rincian pembelian<textarea maxLength={500} rows={2} placeholder="Contoh: Tortilla, air mineral" value={form.detail||''} onChange={e=>change('detail',e.target.value)}/></label><label>Rekening<select value={form.account} onChange={e=>change('account',e.target.value)}><option value="">Pilih rekening</option>{data.accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>{form.type==='transfer'?<label>Rekening tujuan<select value={form.to} onChange={e=>change('to',e.target.value)}><option value="">Pilih tujuan</option>{data.accounts.filter(a=>a.id!==form.account).map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>:<label>Kategori<select value={form.category} onChange={e=>change('category',e.target.value)}>{(form.type==='income'?['Gaji','Bonus','Freelance','Usaha','Lainnya']:categories).map(c=><option key={c}>{c}</option>)}</select></label>}</>}
  {modal==='goals'&&<><label>Target total (Rp)<input required type="number" min="1" value={form.target} onChange={e=>change('target',e.target.value)}/></label><GoalPicker value={form.category} onChange={v=>change('category',v)}/></>}
  {modal==='debts'&&<label>Jenis<select value={form.category} onChange={e=>change('category',e.target.value)}><option>Utang</option><option>Piutang</option></select></label>}
  {modal==='assets'&&<label>Jenis aset<input value={form.category} onChange={e=>change('category',e.target.value)} placeholder="Investasi, properti, kendaraan"/></label>}
  {modal==='events'&&<label>Jenis<select value={form.category} onChange={e=>change('category',e.target.value)}><option>Tagihan</option><option>Langganan</option></select></label>}
- {['tx','debts','events','wish'].includes(modal)&&<label>Tanggal<input required type="date" value={form.date} onChange={e=>change('date',e.target.value)}/></label>}
+ {['tx','debts','events','wish'].includes(modal)&&<label>Tanggal<input required type="date" max={modal==='tx'?day:undefined} value={form.date} onChange={e=>change('date',e.target.value)}/></label>}
  {err&&<p className="warning">{err}</p>}<div className="modal-actions">{modal==='tx'&&edit&&<button type="button" className="btn delete-tx" onClick={()=>remove('tx',edit.id)}><Trash2 size={15}/> Hapus</button>}<button type="button" className="btn" onClick={()=>setModal(null)}>Batal</button><button type="submit" className="btn primary"><Check size={17}/> Simpan</button></div></form></div></div>}
  {toast&&<div className="toast"><Check size={20}/>{toast}</div>}
  {feedback&&<ActionFeedback notice={feedback}/>}
  </div>
 }
 export default App;
+
 
 
 
