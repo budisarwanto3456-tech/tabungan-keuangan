@@ -208,24 +208,77 @@ html[data-finora-theme="liquid-glass"] .app .tx-history .input-search{
 html[data-finora-theme="liquid-glass"] .app .tx-history .input-search input{
  background:transparent;border-radius:0;box-shadow:none;padding-inline:5px
 }
-/* Native dialog stays crisp above the dimmed page, not a translucent bottom sheet. */
-html[data-finora-theme="liquid-glass"] .app:not(.dark) dialog.finora-dialog{
- --ui-dialog-footer:#f3f9f5;
- background:linear-gradient(145deg,#fcfff9,#edf5f1);border:1px solid #ffffffef;
- box-shadow:0 14px 42px #163c3033,inset 0 1px 1px #fff;
+/* Shared Liquid Glass dialogs: one frosted backdrop, dense glass surface.
+   Include .modal to outrank the earlier generic glass-card cascade. The
+   sheet is intentionally not blurred a second time on mobile. */
+html[data-finora-theme="liquid-glass"] .app:not(.dark) dialog.modal.finora-dialog{
+ --dialog-field:#f9fdf9;--dialog-field-line:#c5d5c8;--dialog-secondary:#edf5ee;
+ --dialog-secondary-line:#c4d4c7;--dialog-secondary-ink:#253d2c;
+ background:linear-gradient(145deg,#fcfff9f7,#eaf3edf2);
+ border:1px solid #ffffffef;
+ box-shadow:0 14px 42px #163c3038,inset 0 1px 1px #fff;
  backdrop-filter:none;-webkit-backdrop-filter:none;border-radius:22px
 }
-html[data-finora-theme="liquid-glass"] .app.dark dialog.finora-dialog{
- --ui-dialog-footer:#26383c;
- background:linear-gradient(145deg,#334940,#25353b);border:1px solid var(--lg-outline);
- box-shadow:0 14px 42px #0006,inset 0 1px 1px #b9d8c32e;
+html[data-finora-theme="liquid-glass"] .app.dark dialog.modal.finora-dialog{
+ --dialog-field:#263b38;--dialog-field-line:#59746b;--dialog-secondary:#324943;
+ --dialog-secondary-line:#68867a;--dialog-secondary-ink:#eefaf2;
+ background:linear-gradient(145deg,#344b43f7,#24363ef2);
+ border:1px solid #9bb7a67a;
+ box-shadow:0 14px 42px #0007,inset 0 1px 1px #b9d8c32e;
  backdrop-filter:none;-webkit-backdrop-filter:none;border-radius:22px
 }
-html[data-finora-theme="liquid-glass"] .app dialog.finora-dialog :is(input:not([type=checkbox]):not([type=radio]),select,textarea){
- border:1px solid var(--lg-outline);border-radius:12px;box-shadow:none
+html[data-finora-theme="liquid-glass"] .app dialog.modal.finora-dialog::backdrop{
+ background:#142a258f;
+ -webkit-backdrop-filter:blur(14px) saturate(85%);backdrop-filter:blur(14px) saturate(85%);
 }
-html[data-finora-theme="liquid-glass"] .app dialog.finora-dialog .modal-actions>.btn{
- box-shadow:inset 0 1px 0 var(--lg-edge),0 2px 5px #183e2910
+html[data-finora-theme="liquid-glass"] .app.dark dialog.modal.finora-dialog::backdrop{background:#081415a6}
+/* Pause the moving background while its single frosted overlay is open. */
+html[data-finora-theme="liquid-glass"] .app:has(dialog.finora-dialog[open])::before{animation-play-state:paused}
+html[data-finora-theme="liquid-glass"] .app dialog.modal.finora-dialog :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea){
+ background:var(--dialog-field);border:1px solid var(--dialog-field-line);
+ border-radius:12px;box-shadow:none;color:var(--text);
+}
+html[data-finora-theme="liquid-glass"] .app dialog.modal.finora-dialog :is(input,textarea)::placeholder{opacity:.82;color:var(--sub)}
+html[data-finora-theme="liquid-glass"] .app dialog.modal.finora-dialog .modal-actions{
+ /* Keep actions in form flow: no opaque white rectangle and no overlapping
+    fields when a long transaction form needs to scroll. */
+ position:static;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+ align-items:stretch;gap:10px;margin:18px 0 0;padding:0;
+ border:0;background:transparent;box-shadow:none;z-index:auto
+}
+html[data-finora-theme="liquid-glass"] .app dialog.modal.finora-dialog :is(.modal-actions>.btn,.account-submit){
+ display:flex;align-items:center;justify-content:center;gap:7px;
+ width:100%;min-width:0;min-height:44px;padding:10px 10px;
+ border-radius:12px;font-size:13px;font-weight:700;line-height:1.3;
+ text-align:center;white-space:normal;overflow-wrap:anywhere;
+ box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none
+}
+html[data-finora-theme="liquid-glass"] .app dialog.modal.finora-dialog .modal-actions>.btn:not(.primary):not(.delete-tx){
+ background:var(--dialog-secondary);color:var(--dialog-secondary-ink);
+ border:1px solid var(--dialog-secondary-line)
+}
+html[data-finora-theme="liquid-glass"] .app dialog.modal.finora-dialog :is(.modal-actions>.btn.primary,.account-submit){
+ background:linear-gradient(145deg,#d0ff73,#a6ee22);color:#1a3109;
+ border:1px solid #c8f96a;box-shadow:inset 0 1px 0 #f2ffc7,0 2px 6px #75a82b24
+}
+html[data-finora-theme="liquid-glass"] .app dialog.modal.finora-dialog .modal-actions>.delete-tx{
+ grid-column:1/-1;margin:0;border:1px solid #c765604d;
+ background:transparent;min-height:44px
+}
+html[data-finora-theme="liquid-glass"] .app dialog.modal.finora-dialog .modal-actions>.btn:disabled,
+html[data-finora-theme="liquid-glass"] .app dialog.modal.finora-dialog .account-submit:disabled{opacity:.6}
+@media(max-width:360px){
+ html[data-finora-theme="liquid-glass"] .app dialog.modal.finora-dialog .modal-actions{gap:8px}
+ html[data-finora-theme="liquid-glass"] .app dialog.modal.finora-dialog :is(.modal-actions>.btn,.account-submit){font-size:13px;padding:9px 7px}
+}
+@supports not ((backdrop-filter:blur(14px)) or (-webkit-backdrop-filter:blur(14px))){
+ html[data-finora-theme="liquid-glass"] .app:not(.dark) dialog.modal.finora-dialog{background:linear-gradient(145deg,#fcfff9,#eaf3ed)}
+ html[data-finora-theme="liquid-glass"] .app.dark dialog.modal.finora-dialog{background:linear-gradient(145deg,#344b43,#24363e)}
+}
+@media(prefers-reduced-transparency:reduce){
+ html[data-finora-theme="liquid-glass"] .app:not(.dark) dialog.modal.finora-dialog{background:#f3f8f3}
+ html[data-finora-theme="liquid-glass"] .app.dark dialog.modal.finora-dialog{background:#2b403d}
+ html[data-finora-theme="liquid-glass"] .app dialog.modal.finora-dialog::backdrop{background:#142a25b8;backdrop-filter:none;-webkit-backdrop-filter:none}
 }
 @media(max-width:760px){
  .app .tx-mobile-row,
