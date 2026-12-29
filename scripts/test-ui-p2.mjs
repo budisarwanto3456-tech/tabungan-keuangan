@@ -1,0 +1,74 @@
+// Local browser smoke using synthetic API responses only; never hits production.
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {pathToFileURL} from 'node:url';
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(process.env.PLAYWRIGHT_MODULE).href:'playwright');
+import {mkdir} from 'node:fs/promises';
+const base='http://127.0.0.1:3100';
+const server=spawn(process.execPath,['node_modules/next/dist/bin/next','start','--hostname','127.0.0.1','--port','3100'],{stdio:'inherit',env:{...process.env,DATABASE_URL:''}});
+let browser;
+const empty={accounts:[],tx:[],goals:[],budgets:[],debts:[],assets:[],events:[],wish:[]};
+const fixture={...empty,accounts:[{id:'a',name:'Rekening bank dengan nama panjang',type:'Bank',initial:9876543210123,color:'#fff'},{id:'b',name:'Dompet digital',type:'E-wallet',initial:250000,color:'#fff'}]};
+const user={id:'ui-test',email:'qa@example.invalid',displayName:'QA Finora'};
+async function ready(){for(let i=0;i<60;i++){try{if((await fetch(base+'/app')).ok)return}catch{}await new Promise(r=>setTimeout(r,500))}throw Error('Local Next server failed to start')}
+async function contextFor(width,height,data,theme='classic',dark=false){
+ const context=await browser.newContext({viewport:{width,height},serviceWorkers:'block',reducedMotion:'reduce',isMobile:width<=760,hasTouch:width<=900,deviceScaleFactor:1});
+ await context.addInitScript(({theme,dark})=>{localStorage.setItem('finora-onboarded-v1','1');localStorage.setItem('finora-theme-v1',theme);localStorage.setItem('finora-dark',String(dark))},{theme,dark});
+ await context.route('**/api/**',async route=>{
+  const path=new URL(route.request().url()).pathname;
+  const replies={'/api/auth':{configured:true,user,emailOtpReady:true},'/api/workspace':{data,revision:1},'/api/account':{...user,createdAt:'2026-12-01T00:00:00Z',activeSessions:1,emailVerified:true,needsPassword:false},'/api/auth-methods':{passkey:false,google:false,github:false,passkeys:[],identities:[]},'/api/notifications':{userId:user.id,configured:true,enabled:false,preferences:{},items:[],devices:0},'/api/ai':{configured:false}};
+  await route.fulfill({json:replies[path]||{ok:true}});
+ });
+ const page=await context.newPage();
+ await page.goto(base+'/app');await page.locator('.app .content').waitFor({timeout:30000});
+ return {context,page};
+}
+async function noOverflow(page,label){
+ const dimensions=await page.evaluate(()=>({w:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}));
+ assert(dimensions.scroll<=dimensions.w+2,`${label}: page horizontal overflow ${JSON.stringify(dimensions)}`);
+}
+async function nav(page,width,label){
+ await page.locator(width<=760?'.bottom-nav':'.sidebar').getByRole('button',{name:label,exact:true}).click();
+}
+async function screenshot(page,name){await page.screenshot({path:'ui-p2-results/'+name+'.png',animations:'disabled'})}
+try{
+ await ready();browser=await chromium.launch({headless:true});await mkdir('ui-p2-results',{recursive:true});
+ for(const [width,height] of [[390,844],[768,1024],[1024,768],[1440,900]]){
+  const {context,page}=await contextFor(width,height,fixture,width===768?'liquid-glass':'classic',width===1024);
+  await noOverflow(page,width+' home');await screenshot(page,width+'-home');
+  await nav(page,width,'Rekening');await page.locator('.wallet-card').first().waitFor();
+  await noOverflow(page,width+' accounts');
+  const amounts=await page.locator('.wallet-card h2').evaluateAll(nodes=>nodes.map(n=>({client:n.clientWidth,scroll:n.scrollWidth})));
+  assert(amounts.every(x=>x.scroll<=x.client+2),width+' account balance overflow '+JSON.stringify(amounts));
+  await screenshot(page,width+'-accounts');
+  const open=page.getByRole('button',{name:'Rekening baru',exact:true});await open.click();
+  const dialog=page.getByRole('dialog',{name:'Tambah rekening'});await dialog.waitFor();
+  assert(await dialog.evaluate(el=>el.matches(':modal')));
+  await page.keyboard.press('Tab');assert(await dialog.evaluate(el=>el.contains(document.activeElement)));
+  await screenshot(page,width+'-dialog');await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
+  assert(await open.evaluate(el=>document.activeElement===el),'Focus should return to the opener');
+  await nav(page,width,width<=760?'Scan':'Scan struk');await page.getByText('Scan dokumen',{exact:true}).waitFor();
+  await noOverflow(page,width+' scanner');await screenshot(page,width+'-scan');
+  await nav(page,width,'Transaksi');await page.getByRole('heading',{name:'Belum ada transaksi'}).waitFor();
+  await noOverflow(page,width+' transactions');
+  await page.getByRole('textbox',{name:'Cari transaksi'}).fill('test');
+  await page.getByRole('button',{name:'Reset filter'}).click();
+  assert.equal(await page.getByRole('textbox',{name:'Cari transaksi'}).inputValue(),'');
+  await nav(page,width,'Akun');await page.getByRole('button',{name:/Nama profil/}).click();
+  const accountDialog=page.getByRole('dialog',{name:'Edit nama profil'});await accountDialog.waitFor();
+  await page.keyboard.press('Escape');await accountDialog.waitFor({state:'detached'});
+  await noOverflow(page,width+' account');await screenshot(page,width+'-account');
+  await context.close();console.log('P2 responsive and keyboard smoke:',width,'PASS');
+ }
+ const {context,page}=await contextFor(390,844,empty);
+ await nav(page,390,'Rekening');await page.getByRole('heading',{name:'Belum ada rekening'}).waitFor();
+ await page.getByRole('button',{name:'Tambah rekening',exact:true}).click();
+ await page.getByRole('dialog',{name:'Tambah rekening'}).waitFor();await page.keyboard.press('Escape');
+ await nav(page,390,'Beranda');
+ for(const [name,title] of [['Tabungan','Belum ada target tabungan'],['Anggaran','Belum ada anggaran'],['Utang & piutang','Belum ada utang atau piutang'],['Aset & kekayaan','Belum ada aset'],['Wishlist','Wishlist masih kosong']]){
+  await page.locator('.quick-actions').getByRole('button',{name,exact:true}).click();
+  await page.getByRole('heading',{name:title,exact:true}).waitFor();
+  await noOverflow(page,name+' empty');await nav(page,390,'Beranda');
+ }
+ await context.close();console.log('P2 empty-state navigation PASS');
+}finally{await browser?.close();server.kill('SIGTERM')}
