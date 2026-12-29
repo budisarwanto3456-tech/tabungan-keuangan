@@ -38,7 +38,7 @@ export default function AuthScreen(p:Props){
  </form>
  <LoginMethods disabled={p.busy||!p.configured} register={p.register}/>
  <footer className="auth-footer"><button className="auth-link auth-switch" onClick={()=>{p.setRegister(!p.register);setVisible(false)}}>{p.register?'Sudah punya akun? Masuk':'Belum punya akun? Daftar'}</button>
- <div className="auth-footer-links"><button className="auth-link auth-replay" onClick={()=>{setIndex(0);p.replay()}}>Kenali Finora</button><span aria-hidden="true">·</span><a className="auth-link auth-about" href="/landing">Tentang Finora</a></div></footer>
+ <div className="auth-footer-links"><button className="auth-link auth-replay" onClick={()=>{setIndex(0);p.replay()}}>Kenali Finora</button><span aria-hidden="true">·</span><a className="auth-link auth-about" href="/?view=website">Tentang Finora</a></div></footer>
  </>}</div></section></div>
 }
 
