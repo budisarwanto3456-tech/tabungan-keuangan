@@ -52,8 +52,8 @@ function Dashboard({t}:{t:typeof copy[Language]}){
  const nav=[[Home,t.home],[ReceiptText,t.transactions],[ScanLine,t.scan],[Wallet,t.accounts],[UserRound,t.profile]] as const;
  return <div className="fl-dashboard" aria-label={t.illustration}><div className="fl-dash-head"><div className="fl-dash-brand"><img src="/brand/logo-192.png" alt="" width={28} height={28}/><strong>Finora</strong></div><div className="fl-dash-head-right"><Bell size={14}/><span>F</span></div></div><div className="fl-dash-content"><div className="fl-dash-greet"><strong>{t.home}</strong><small>{t.monthly}</small></div><div className="fl-balance"><span>{t.balance} <Eye size={14}/></span><strong>Rp12.480.000</strong><small>● 3 {t.accounts.toLowerCase()}</small></div><div className="fl-dash-stats"><div><span><ArrowDownLeft size={13}/>{t.income}</span><b>Rp5.700.000</b></div><div><span><ArrowUpRight size={13}/>{t.expense}</span><b>Rp2.450.000</b></div></div><Chart t={t}/><div className="fl-dash-trans"><div className="fl-mini-heading"><strong>{t.recent}</strong><span>{t.today}</span></div>{[[0,t.coffee,'−Rp32.000'],[3,t.salary,'+Rp5.700.000']].map(([i,n,v])=><div className="fl-dash-entry" key={String(n)}><Clay index={Number(i)}/><span>{n}</span><b className={String(v).startsWith('+')?'in':'out'}>{v}</b></div>)}</div></div><div className="fl-dash-nav">{nav.map(([Icon,label],i)=><span key={label} className={i===2?'scan':i===0?'selected':''}><Icon size={17}/><small>{label}</small></span>)}</div></div>
 }
-function FeatureScan({t}:{t:typeof copy[Language]}){
- return <div className="fl-scan-demo" aria-hidden="true"><div className="fl-scan-frame"><div className="fl-paper"><strong>FINORA</strong><i/><i/><i/><i/><div>Rp32.000</div></div><div className="fl-corner top-left"/><div className="fl-corner top-right"/><div className="fl-corner bottom-left"/><div className="fl-corner bottom-right"/><div className="fl-scan-line"/></div><div className="fl-voice-demo"><span><Mic size={19}/></span><div><b>{t.voice}</b><small>{t.scanLine}</small></div><Check size={18}/></div></div>
+function FeatureScan({t,realistic=false}:{t:typeof copy[Language];realistic?:boolean}){
+ return <div className="fl-scan-demo" aria-hidden="true"><div className="fl-scan-frame">{realistic?<img className="fl-story-receipt" src="/brand/landing/receipt-coffee.webp" alt="" width={433} height={720} loading="lazy"/>:<div className="fl-paper"><strong>FINORA</strong><i/><i/><i/><i/><div>Rp32.000</div></div>}<div className="fl-corner top-left"/><div className="fl-corner top-right"/><div className="fl-corner bottom-left"/><div className="fl-corner bottom-right"/><div className="fl-scan-line"/></div><div className="fl-voice-demo"><span><Mic size={19}/></span><div><b>{t.voice}</b><small>{t.scanLine}</small></div><Check size={18}/></div></div>
 }
 function Accounts({t}:{t:typeof copy[Language]}){
  return <div className="fl-accounts-demo" aria-hidden="true"><div className="fl-wallet-card fl-bank"><img src="/brand/institutions/bri.svg" alt="" width={52} height={30}/><Wallet size={19}/><small>{t.balance}</small><strong>Rp6.450.000</strong></div><div className="fl-wallet-card fl-ewallet"><img src="/brand/institutions/gopay.svg" alt="" width={56} height={28}/><Wallet size={19}/><small>{t.balance}</small><strong>Rp1.280.000</strong></div></div>
@@ -92,7 +92,10 @@ function FeatureStory({t,lang}:{t:typeof copy[Language];lang:Language}){
   let frame=0,inRange=true,last=0;
   const measure=()=>{
    frame=0;if(reduce.matches||!inRange||document.hidden)return;
-   const target=window.innerHeight*.5;
+   const viewport=window.innerHeight;
+   const heading=copyPanel.current?.querySelector<HTMLElement>(".fl-story-heading");
+   const headerBottom=heading?.getBoundingClientRect().bottom??0;
+   const target=window.innerWidth<=600?Math.min(viewport*.8,Math.max(viewport*.5,headerBottom+(viewport-headerBottom)*.42)):viewport*.5;
    let closest=0,distance=Infinity;
    for(let i=0;i<items.length;i++){const r=items[i].getBoundingClientRect();const delta=Math.abs(r.top+r.height*.5-target);if(delta<distance){distance=delta;closest=i}}
    if(closest!==last){last=closest;setActive(closest)}
@@ -101,8 +104,9 @@ function FeatureStory({t,lang}:{t:typeof copy[Language];lang:Language}){
   const sync=()=>{setEnhanced(!reduce.matches);schedule()};
   const observer=typeof IntersectionObserver!=='undefined'?new IntersectionObserver(([entry])=>{inRange=entry.isIntersecting;root.dataset.inView=String(inRange);if(inRange)schedule()},{rootMargin:'150px 0px'}):null;
   if(observer)observer.observe(root);else root.dataset.inView='true';
-  const resize=typeof ResizeObserver!=='undefined'?new ResizeObserver(()=>{if(copyPanel.current)root.style.setProperty('--story-copy-height',copyPanel.current.offsetHeight+'px');schedule()}):null;
-  resize?.observe(root);if(copyPanel.current)resize?.observe(copyPanel.current);
+  const updateSize=()=>{if(copyPanel.current){root.style.setProperty('--story-copy-height',copyPanel.current.offsetHeight+'px');root.style.setProperty('--story-full-width',root.clientWidth+'px');const heading=copyPanel.current.querySelector<HTMLElement>('.fl-story-heading');if(heading)root.style.setProperty('--story-heading-space',(heading.offsetHeight+18)+'px')}schedule()};
+  const resize=typeof ResizeObserver!=='undefined'?new ResizeObserver(updateSize):null;
+  resize?.observe(root);if(copyPanel.current)resize?.observe(copyPanel.current);updateSize();
   window.addEventListener('scroll',schedule,{passive:true});window.addEventListener('resize',schedule,{passive:true});
   reduce.addEventListener('change',sync);document.addEventListener('visibilitychange',schedule);sync();
   return()=>{observer?.disconnect();resize?.disconnect();window.removeEventListener('scroll',schedule);window.removeEventListener('resize',schedule);reduce.removeEventListener('change',sync);document.removeEventListener('visibilitychange',schedule);if(frame)cancelAnimationFrame(frame)};
@@ -120,7 +124,7 @@ function FeatureStory({t,lang}:{t:typeof copy[Language];lang:Language}){
     <div className="fl-story-visual" aria-label={title}>
      <div className="fl-story-glow" aria-hidden="true"/><div className="fl-story-orbits" aria-hidden="true"/>
      <div className="fl-story-visual-header" aria-hidden="true"><span className="fl-story-visual-icon"><Icon size={19}/></span><span>{detail.tags[0]}</span><span className="fl-story-live"><i/></span></div>
-     <div className="fl-story-visual-content">{i===0?<FeatureScan t={t}/>:i===1?<Accounts t={t}/>:i===2?<Chart compact t={t}/>:i===3?<Goals t={t}/>:<img className="fl-story-insight-art" src="/brand/landing/insight.webp" width={800} height={600} alt="" loading="lazy"/>}</div>
+     <div className="fl-story-visual-content">{i===0?<FeatureScan t={t} realistic/>:i===1?<Accounts t={t}/>:i===2?<Chart compact t={t}/>:i===3?<Goals t={t}/>:<img className="fl-story-insight-art" src="/brand/landing/insight.webp" width={800} height={600} alt="" loading="lazy"/>}</div>
      <div className="fl-story-metric" aria-hidden="true"><span className="fl-story-metric-icon">{i===0?<Check size={20}/>:i===1?<Wallet size={20}/>:i===2?<ArrowDownLeft size={20}/>:i===3?<Target size={20}/>:<TrendingUp size={20}/>}</span><div><small>{detail.label}</small><strong>{detail.value}</strong><span>{detail.note}</span></div>{i===0?<span className="fl-story-mini-check"><Check size={18}/></span>:null}</div>
      <small className="fl-story-demo">{t.example}</small>
     </div>
