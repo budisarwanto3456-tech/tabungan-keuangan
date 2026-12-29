@@ -62,6 +62,55 @@ function Goals({t}:{t:typeof copy[Language]}){
  return <div className="fl-goals-demo" aria-hidden="true">{t.goals.map((name,i)=><div key={name}><img src={'/brand/goals/'+['emergency','vacation','gadget'][i]+'.webp'} alt="" width={36} height={36} loading="lazy"/><span><strong>{name}</strong><i><em style={{width:[68,42,84][i]+'%'}}/></i></span><b>{[68,42,84][i]}%</b></div>)}</div>
 }
 
+// Each preview stays in normal document flow; the active copy follows its position.
+const featureIds=['feature-capture','feature-accounts','feature-cashflow','feature-goals','feature-insight'];
+const featureIcons=[ScanLine,Layers3,ChartNoAxesCombined,Target,TrendingUp];
+function FeatureStory({t,lang}:{t:typeof copy[Language];lang:Language}){
+ const story=useRef<HTMLDivElement>(null),copyPanel=useRef<HTMLDivElement>(null);
+ const [active,setActive]=useState(0),[enhanced,setEnhanced]=useState(false);
+ useEffect(()=>{
+  const root=story.current;if(!root)return;
+  const reduce=window.matchMedia('(prefers-reduced-motion: reduce)');
+  const mobile=window.matchMedia('(max-width: 760px)');
+  const items=Array.from(root.querySelectorAll<HTMLElement>('.fl-story-step'));
+  let frame=0,inRange=true,last=0;
+  const measure=()=>{
+   frame=0;if(reduce.matches||!inRange||document.hidden)return;
+   const viewport=window.innerHeight;
+   const copyBottom=copyPanel.current?.getBoundingClientRect().bottom??0;
+   const target=mobile.matches?Math.min(viewport*.82,Math.max(viewport*.52,copyBottom+(viewport-copyBottom)*.5)):viewport*.5;
+   let closest=0,distance=Infinity;
+   for(let i=0;i<items.length;i++){const r=items[i].getBoundingClientRect();const delta=Math.abs(r.top+r.height*.5-target);if(delta<distance){distance=delta;closest=i}}
+   if(closest!==last){last=closest;setActive(closest)}
+  };
+  const schedule=()=>{if(!frame&&inRange&&!reduce.matches&&!document.hidden)frame=requestAnimationFrame(measure)};
+  const sync=()=>{setEnhanced(!reduce.matches);schedule()};
+  const observer=typeof IntersectionObserver!=='undefined'?new IntersectionObserver(([entry])=>{inRange=entry.isIntersecting;if(inRange)schedule()},{rootMargin:'150px 0px'}):null;
+  observer?.observe(root);
+  const resize=typeof ResizeObserver!=='undefined'?new ResizeObserver(schedule):null;resize?.observe(root);if(copyPanel.current)resize?.observe(copyPanel.current);
+  window.addEventListener('scroll',schedule,{passive:true});window.addEventListener('resize',schedule,{passive:true});
+  reduce.addEventListener('change',sync);mobile.addEventListener('change',schedule);document.addEventListener('visibilitychange',schedule);sync();
+  return()=>{observer?.disconnect();resize?.disconnect();window.removeEventListener('scroll',schedule);window.removeEventListener('resize',schedule);reduce.removeEventListener('change',sync);mobile.removeEventListener('change',schedule);document.removeEventListener('visibilitychange',schedule);if(frame)cancelAnimationFrame(frame)};
+ },[]);
+ return <section className="fl-container fl-section fl-story-section" id="features">
+  <div className="fl-section-heading"><h2>{t.featuresTitle}</h2><p>{t.featuresText}</p></div>
+  <div className="fl-story" ref={story} data-enhanced={enhanced}>
+   <div className="fl-story-copy" ref={copyPanel}>
+    <div className="fl-story-copy-stack" aria-hidden="true">{t.features.map(([title,description],i)=>{const Icon=featureIcons[i];return <div key={i} className={'fl-story-copy-item '+(i===active?'is-active':'')} data-direction={i<active?'before':i>active?'after':'current'}><span className="fl-feature-icon"><Icon size={24}/></span><h3>{title}</h3><p>{description}</p></div>})}</div>
+    <nav className="fl-story-nav" aria-label={lang==='id'?'Jelajahi lima fitur':'Explore five features'}>{t.features.map(([title],i)=><a key={i} href={'#'+featureIds[i]} aria-label={title} aria-current={i===active?'step':undefined}><span/></a>)}</nav>
+   </div>
+   <div className="fl-story-steps">{t.features.map(([title,description],i)=>{const Icon=featureIcons[i];return <article key={i} id={featureIds[i]} className={'fl-story-step fl-story-step-'+i+(active===i?' is-active':'')}>
+    <div className="fl-story-static-copy"><span className="fl-feature-icon"><Icon size={23}/></span><h3>{title}</h3><p>{description}</p></div>
+    <div className="fl-story-visual" aria-label={title}>
+     <div className="fl-story-glow" aria-hidden="true"/>
+     <div className="fl-story-visual-content">{i===0?<FeatureScan t={t}/>:i===1?<Accounts t={t}/>:i===2?<Chart compact t={t}/>:i===3?<Goals t={t}/>:<img className="fl-story-insight-art" src="/brand/landing/insight.webp" width={800} height={600} alt="" loading="lazy"/>}</div>
+     <small className="fl-story-demo">{t.example}</small>
+    </div>
+   </article>})}</div>
+  </div><p className="fl-demo-note">{t.illustration}</p>
+ </section>
+}
+
 // Product previews are illustrative; never access authenticated finance data.
 function ProductShowcase({t,lang}:{t:typeof copy[Language];lang:Language}){
  const [slide,setSlide]=useState(0),[visible,setVisible]=useState(false),[reduced,setReduced]=useState(false),[hidden,setHidden]=useState(false);
@@ -157,7 +206,7 @@ export default function Landing(){
    </div>
    <div className="fl-hand" role="img" aria-label={lang==='id'?'Beranda Finora di iPhone':'Finora dashboard on iPhone'}/>
  </section>
- <section className="fl-container fl-section" id="features"><div className="fl-section-heading"><h2>{t.featuresTitle}</h2><p>{t.featuresText}</p></div><div className="fl-bento"><article id="feature-capture" className="fl-feature fl-scan-card"><div><span className="fl-feature-icon"><ScanLine size={23}/></span><h3>{t.features[0][0]}</h3><p>{t.features[0][1]}</p></div><FeatureScan t={t}/></article><article id="feature-accounts" className="fl-feature fl-account-card"><div><span className="fl-feature-icon"><Layers3 size={23}/></span><h3>{t.features[1][0]}</h3><p>{t.features[1][1]}</p></div><Accounts t={t}/></article><article id="feature-cashflow" className="fl-feature fl-chart-card"><span className="fl-feature-icon"><ChartNoAxesCombined size={23}/></span><h3>{t.features[2][0]}</h3><p>{t.features[2][1]}</p><Chart compact t={t}/></article><article id="feature-goals" className="fl-feature fl-goal-card"><span className="fl-feature-icon"><Target size={23}/></span><h3>{t.features[3][0]}</h3><p>{t.features[3][1]}</p><Goals t={t}/></article><article id="feature-insight" className="fl-feature fl-insight-card"><span className="fl-feature-icon"><TrendingUp size={23}/></span><h3>{t.features[4][0]}</h3><p>{t.features[4][1]}</p><img src="/brand/landing/insight.webp" width={800} height={600} alt="" loading="lazy"/></article></div><p className="fl-demo-note">{t.illustration}</p></section>
+ <FeatureStory t={t} lang={lang}/>
  <ProductShowcase t={t} lang={lang}/>
  <section className="fl-container fl-section fl-steps" id="how"><div className="fl-section-heading"><h2>{t.stepsTitle}</h2></div><div className="fl-step-grid">{t.steps.map(([title,detail],i)=><article key={title}><div className="fl-step-art"><Clay index={[11,6,3][i]}/></div><h3>{title}</h3><p>{detail}</p></article>)}</div></section>
  <section id="privacy" className="fl-container fl-security"><div className="fl-security-icon"><ShieldCheck size={48}/></div><div><h2>{t.secureTitle}</h2><p>{t.secureText}</p><ul>{t.securePoints.map(p=><li key={p}><Check size={18}/>{p}</li>)}</ul></div></section>
