@@ -62,48 +62,66 @@ function Goals({t}:{t:typeof copy[Language]}){
  return <div className="fl-goals-demo" aria-hidden="true">{t.goals.map((name,i)=><div key={name}><img src={'/brand/goals/'+['emergency','vacation','gadget'][i]+'.webp'} alt="" width={36} height={36} loading="lazy"/><span><strong>{name}</strong><i><em style={{width:[68,42,84][i]+'%'}}/></i></span><b>{[68,42,84][i]}%</b></div>)}</div>
 }
 
-// Each preview stays in normal document flow; the active copy follows its position.
+// Sticky editorial copy and five native-scroll previews. All examples are illustrative.
 const featureIds=['feature-capture','feature-accounts','feature-cashflow','feature-goals','feature-insight'];
 const featureIcons=[ScanLine,Layers3,ChartNoAxesCombined,Target,TrendingUp];
+const storyDetails={
+ id:[
+ {tags:['Scan struk','Catat suara','Input manual'],label:'Hasil siap diperiksa',value:'Rp32.000',note:'Belanja kopi'},
+ {tags:['Bank','E-wallet','Transfer'],label:'Total dua rekening',value:'Rp7.730.000',note:'BRI + GoPay'},
+ {tags:['Pemasukan','Pengeluaran','Laporan'],label:'Pemasukan bulan ini',value:'+Rp5.700.000',note:'Arus kas bulanan'},
+ {tags:['Tabungan','Anggaran','Wishlist'],label:'Target aktif',value:'3 target',note:'Pantau progres'},
+ {tags:['Safe to spend','Pola belanja','Analisis AI'],label:'Aman dibelanjakan',value:'Rp3.250.000',note:'Ilustrasi ringkasan'}
+ ],
+ en:[
+ {tags:['Receipt scan','Voice entry','Manual input'],label:'Ready to review',value:'Rp32.000',note:'Coffee purchase'},
+ {tags:['Banks','E-wallets','Transfers'],label:'Two-account balance',value:'Rp7.730.000',note:'BRI + GoPay'},
+ {tags:['Income','Expenses','Reports'],label:'Income this month',value:'+Rp5.700.000',note:'Monthly cash flow'},
+ {tags:['Savings','Budgets','Wishlists'],label:'Active goals',value:'3 goals',note:'Track progress'},
+ {tags:['Safe to spend','Spending patterns','AI analysis'],label:'Safe to spend',value:'Rp3.250.000',note:'Sample summary'}
+ ]
+} as const;
 function FeatureStory({t,lang}:{t:typeof copy[Language];lang:Language}){
  const story=useRef<HTMLDivElement>(null),copyPanel=useRef<HTMLDivElement>(null);
  const [active,setActive]=useState(0),[enhanced,setEnhanced]=useState(false);
+ const details=storyDetails[lang];
  useEffect(()=>{
   const root=story.current;if(!root)return;
   const reduce=window.matchMedia('(prefers-reduced-motion: reduce)');
-  const mobile=window.matchMedia('(max-width: 760px)');
   const items=Array.from(root.querySelectorAll<HTMLElement>('.fl-story-step'));
   let frame=0,inRange=true,last=0;
   const measure=()=>{
    frame=0;if(reduce.matches||!inRange||document.hidden)return;
-   const viewport=window.innerHeight;
-   const copyBottom=copyPanel.current?.getBoundingClientRect().bottom??0;
-   const target=mobile.matches?Math.min(viewport*.82,Math.max(viewport*.52,copyBottom+(viewport-copyBottom)*.5)):viewport*.5;
+   const target=window.innerHeight*.5;
    let closest=0,distance=Infinity;
    for(let i=0;i<items.length;i++){const r=items[i].getBoundingClientRect();const delta=Math.abs(r.top+r.height*.5-target);if(delta<distance){distance=delta;closest=i}}
    if(closest!==last){last=closest;setActive(closest)}
   };
   const schedule=()=>{if(!frame&&inRange&&!reduce.matches&&!document.hidden)frame=requestAnimationFrame(measure)};
   const sync=()=>{setEnhanced(!reduce.matches);schedule()};
-  const observer=typeof IntersectionObserver!=='undefined'?new IntersectionObserver(([entry])=>{inRange=entry.isIntersecting;if(inRange)schedule()},{rootMargin:'150px 0px'}):null;
-  observer?.observe(root);
-  const resize=typeof ResizeObserver!=='undefined'?new ResizeObserver(schedule):null;resize?.observe(root);if(copyPanel.current)resize?.observe(copyPanel.current);
+  const observer=typeof IntersectionObserver!=='undefined'?new IntersectionObserver(([entry])=>{inRange=entry.isIntersecting;root.dataset.inView=String(inRange);if(inRange)schedule()},{rootMargin:'150px 0px'}):null;
+  if(observer)observer.observe(root);else root.dataset.inView='true';
+  const resize=typeof ResizeObserver!=='undefined'?new ResizeObserver(()=>{if(copyPanel.current)root.style.setProperty('--story-copy-height',copyPanel.current.offsetHeight+'px');schedule()}):null;
+  resize?.observe(root);if(copyPanel.current)resize?.observe(copyPanel.current);
   window.addEventListener('scroll',schedule,{passive:true});window.addEventListener('resize',schedule,{passive:true});
-  reduce.addEventListener('change',sync);mobile.addEventListener('change',schedule);document.addEventListener('visibilitychange',schedule);sync();
-  return()=>{observer?.disconnect();resize?.disconnect();window.removeEventListener('scroll',schedule);window.removeEventListener('resize',schedule);reduce.removeEventListener('change',sync);mobile.removeEventListener('change',schedule);document.removeEventListener('visibilitychange',schedule);if(frame)cancelAnimationFrame(frame)};
+  reduce.addEventListener('change',sync);document.addEventListener('visibilitychange',schedule);sync();
+  return()=>{observer?.disconnect();resize?.disconnect();window.removeEventListener('scroll',schedule);window.removeEventListener('resize',schedule);reduce.removeEventListener('change',sync);document.removeEventListener('visibilitychange',schedule);if(frame)cancelAnimationFrame(frame)};
  },[]);
- return <section className="fl-container fl-section fl-story-section" id="features">
-  <div className="fl-section-heading"><h2>{t.featuresTitle}</h2><p>{t.featuresText}</p></div>
+ return <section className="fl-container fl-section fl-story-section" id="features" data-enhanced={enhanced}>
+  {!enhanced&&<div className="fl-section-heading"><h2>{t.featuresTitle}</h2><p>{t.featuresText}</p></div>}
   <div className="fl-story" ref={story} data-enhanced={enhanced}>
    <div className="fl-story-copy" ref={copyPanel}>
-    <div className="fl-story-copy-stack" aria-hidden="true">{t.features.map(([title,description],i)=>{const Icon=featureIcons[i];return <div key={i} className={'fl-story-copy-item '+(i===active?'is-active':'')} data-direction={i<active?'before':i>active?'after':'current'}><span className="fl-feature-icon"><Icon size={24}/></span><h3>{title}</h3><p>{description}</p></div>})}</div>
+    {enhanced&&<div className="fl-story-heading"><h2>{t.featuresTitle}</h2><p>{t.featuresText}</p></div>}
+    <div className="fl-story-copy-stack" aria-hidden="true">{t.features.map(([title,description],i)=>{const Icon=featureIcons[i];return <div key={i} className={'fl-story-copy-item '+(i===active?'is-active':'')} data-direction={i<active?'before':i>active?'after':'current'}><span className="fl-feature-icon"><Icon size={24}/></span><h3>{title}</h3><p>{description}</p><div className="fl-story-tags">{details[i].tags.map(tag=><span key={tag}>{tag}</span>)}</div></div>})}</div>
     <nav className="fl-story-nav" aria-label={lang==='id'?'Jelajahi lima fitur':'Explore five features'}>{t.features.map((feature,i)=><a key={i} href={'#'+featureIds[i]} aria-label={feature[0]} aria-current={i===active?'step':undefined}><span/></a>)}</nav>
    </div>
-   <div className="fl-story-steps">{t.features.map(([title,description],i)=>{const Icon=featureIcons[i];return <article key={i} id={featureIds[i]} className={'fl-story-step fl-story-step-'+i+(active===i?' is-active':'')}>
+   <div className="fl-story-steps">{t.features.map(([title,description],i)=>{const Icon=featureIcons[i],detail=details[i];return <article key={i} id={featureIds[i]} className={'fl-story-step fl-story-step-'+i+(active===i?' is-active':'')}>
     <div className="fl-story-static-copy"><span className="fl-feature-icon"><Icon size={23}/></span><h3>{title}</h3><p>{description}</p></div>
     <div className="fl-story-visual" aria-label={title}>
-     <div className="fl-story-glow" aria-hidden="true"/>
+     <div className="fl-story-glow" aria-hidden="true"/><div className="fl-story-orbits" aria-hidden="true"/>
+     <div className="fl-story-visual-header" aria-hidden="true"><span className="fl-story-visual-icon"><Icon size={19}/></span><span>{detail.tags[0]}</span><span className="fl-story-live"><i/></span></div>
      <div className="fl-story-visual-content">{i===0?<FeatureScan t={t}/>:i===1?<Accounts t={t}/>:i===2?<Chart compact t={t}/>:i===3?<Goals t={t}/>:<img className="fl-story-insight-art" src="/brand/landing/insight.webp" width={800} height={600} alt="" loading="lazy"/>}</div>
+     <div className="fl-story-metric" aria-hidden="true"><span className="fl-story-metric-icon">{i===0?<Check size={20}/>:i===1?<Wallet size={20}/>:i===2?<ArrowDownLeft size={20}/>:i===3?<Target size={20}/>:<TrendingUp size={20}/>}</span><div><small>{detail.label}</small><strong>{detail.value}</strong><span>{detail.note}</span></div>{i===0?<span className="fl-story-mini-check"><Check size={18}/></span>:null}</div>
      <small className="fl-story-demo">{t.example}</small>
     </div>
    </article>})}</div>
