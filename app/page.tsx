@@ -3,6 +3,9 @@ import {redirect} from 'next/navigation';
 import Landing from './landing/landing';
 import './landing/landing.css';
 
+// The public root must never be served from a cached version of the app shell.
+export const dynamic = 'force-dynamic';
+
 export const metadata:Metadata={
  metadataBase:new URL('https://finoraa.id'),
  title:'Finora — Kelola uang dengan lebih cerdas',
