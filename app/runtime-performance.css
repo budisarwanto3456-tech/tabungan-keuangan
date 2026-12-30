@@ -13,3 +13,37 @@ html[data-finora-background="true"] .app .wallet-sheen::after,
 html[data-finora-background="true"] .money-loader *,
 html[data-finora-background="true"] .app .voice-wave i,
 html[data-finora-background="true"] .app .scanner-overlay i{animation-play-state:paused!important}
+
+
+/* Keep the small fixed mobile dock frosted; do not restore blur on cards,
+   sidebars, or full-screen surfaces. Dense tints preserve readable icons
+   even on browsers that do not support backdrop-filter. */
+@media(max-width:760px){
+ html[data-finora-theme="liquid-glass"] .app .bottom-nav{
+  background:linear-gradient(150deg,#fafff9f0,#e8f3ede6);
+  border-color:#ffffffc9;
+  box-shadow:0 8px 25px #183c3930,inset 0 1px 1px #fff;
+ }
+ html[data-finora-theme="liquid-glass"] .app.dark .bottom-nav{
+  background:linear-gradient(150deg,#40564df2,#223139ed);
+  border-color:#b2d4cf70;
+  box-shadow:0 8px 25px #0006,inset 0 1px 1px #c7e9de38;
+ }
+ @supports ((backdrop-filter:blur(22px)) or (-webkit-backdrop-filter:blur(22px))){
+  html[data-finora-theme="liquid-glass"] .app .bottom-nav{
+   background:linear-gradient(150deg,#fafff9d9,#e8f3edc7);
+   -webkit-backdrop-filter:blur(22px) saturate(125%);backdrop-filter:blur(22px) saturate(125%);
+  }
+  html[data-finora-theme="liquid-glass"] .app.dark .bottom-nav{
+   background:linear-gradient(150deg,#40564dd9,#223139d9);
+  }
+ }
+}
+@media(max-width:760px) and (prefers-reduced-transparency:reduce),
+       (max-width:760px) and (prefers-contrast:more){
+ html[data-finora-theme="liquid-glass"] .app .bottom-nav,
+ html[data-finora-theme="liquid-glass"] .app.dark .bottom-nav{
+  background:var(--bg);border-color:var(--line);
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+ }
+}
