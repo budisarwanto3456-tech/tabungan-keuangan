@@ -437,14 +437,28 @@ html[data-finora-theme="liquid-glass"] .app .home-notification-button{
  min-width:0;container-type:inline-size;margin:0;padding:11px 10px 10px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;
  border-radius:18px;border:1px solid var(--line);background:var(--card);box-shadow:0 3px 10px #25452b0a,inset 0 1px 1px #ffffff40;
 }
-.app.home-page .home-finance-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
+.app.home-page .home-finance-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;min-width:0}
 .app.home-page .home-finance-heading h2{min-width:0;margin:0;color:var(--text);font-size:var(--home-section-size);line-height:1.25;font-weight:750;letter-spacing:-.025em}
-.app.home-page .home-period-select{position:relative;display:flex;align-items:center;gap:3px;flex:none;min-height:32px;max-width:48%;padding:0 6px;color:var(--text);background:var(--soft);border:1px solid var(--line);border-radius:999px}
-.app.home-page .home-period-select svg{flex:none;pointer-events:none;width:14px;height:14px}
-.app.home-page .home-period-select select{
- appearance:none;-webkit-appearance:none;border:0;background:transparent;color:inherit;min-width:0;max-width:100%;padding:6px 0;font-size:var(--home-small-size);font-weight:600;border-radius:0;cursor:pointer;line-height:1.25;
+/* One rounded native month picker, including the two decorative icons. */
+.app.home-page .home-period-select{
+ position:relative;display:inline-flex;align-items:center;flex:none;width:max-content;min-height:32px;max-width:100%;min-width:0;padding:0;margin-inline-start:auto;
+ color:var(--text);background:var(--soft);border:1px solid var(--line);border-radius:999px;
 }
-.app.home-page .home-period-select select:focus-visible{outline-offset:2px}
+.app.home-page .home-period-select svg{position:absolute;top:50%;transform:translateY(-50%);z-index:1;pointer-events:none;width:13px;height:13px}
+.app.home-page .home-period-select>svg:first-child{left:8px}
+.app.home-page .home-period-select>svg:last-child{right:7px}
+.app.home-page .home-period-select select{
+ appearance:none;-webkit-appearance:none;display:block;width:100%;min-width:0;max-width:100%;min-height:32px;
+ border:0;background:transparent;color:inherit;padding:6px 23px 6px 26px;
+ font-size:var(--home-small-size);font-weight:600;border-radius:999px;cursor:pointer;line-height:1.25;text-align:center;
+}
+.app.home-page .home-period-select select:focus{outline:none}
+.app.home-page .home-period-select select:focus-visible{
+ outline:none;box-shadow:inset 0 0 0 1.5px var(--green);
+}
+@media(forced-colors:active){
+ .app.home-page .home-period-select select:focus-visible{outline:2px solid Highlight;outline-offset:-2px}
+}
 .app.home-page .home-flow-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 .app.home-page .home-flow-metric{
  container-type:inline-size;display:grid;grid-template-columns:24px minmax(0,1fr);grid-template-areas:"icon label" "amount amount";align-items:center;gap:4px 6px;
@@ -461,14 +475,14 @@ html[data-finora-theme="liquid-glass"] .app .home-notification-button{
  font-weight:750;font-variant-numeric:tabular-nums;letter-spacing:-.025em;white-space:normal;overflow-wrap:anywhere;
  font-size:15px;font-size:clamp(11px,calc(155cqi / var(--number-length)),17px);
 }
-.app.home-page .home-ratio-bar{display:flex;height:16px;border-radius:999px;overflow:hidden;background:var(--soft)}
+.app.home-page .home-ratio-bar{display:flex;height:13px;border-radius:999px;overflow:hidden;background:var(--soft)}
 .app.home-page .home-ratio-bar>div{display:flex;align-items:center;justify-content:center;min-width:0;overflow:hidden;white-space:nowrap;flex:none}
 .app.home-page .home-ratio-income{background:linear-gradient(100deg,#b9ed5b,var(--lime));color:#263910}
 .app.home-page .home-ratio-expense{background:linear-gradient(100deg,#b5435c,#a73b54);color:#fff}
-.app.home-page .home-ratio-bar span{font-size:10px;font-weight:700;line-height:1}
-.app.home-page .home-ratio-bar.is-extreme{height:8px}
-.app.home-page .home-ratio-labels{display:flex;justify-content:space-between;gap:5px;margin-top:3px;color:var(--sub);font-size:10px;font-weight:600}
-.app.home-page .home-ratio-empty{display:grid;place-items:center;min-height:16px;background:var(--soft);color:var(--sub);border-radius:999px;font-size:10px;font-weight:550}
+.app.home-page .home-ratio-bar span{font-size:9.5px;font-weight:650;line-height:1;font-variant-numeric:tabular-nums}
+.app.home-page .home-ratio-bar.is-extreme{height:6px}
+.app.home-page .home-ratio-labels{display:flex;justify-content:space-between;gap:5px;margin-top:3px;color:var(--sub);font-size:9.5px;font-weight:600}
+.app.home-page .home-ratio-empty{display:grid;place-items:center;min-height:13px;background:var(--soft);color:var(--sub);border-radius:999px;font-size:9.5px;font-weight:550}
 .app.home-page .home-net-flow{
  container-type:inline-size;display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:center;gap:6px;
  min-width:0;padding:8px;border-radius:11px;border:1px solid var(--line);background:var(--soft);color:var(--sub);
