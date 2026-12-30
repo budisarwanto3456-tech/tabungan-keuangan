@@ -341,3 +341,205 @@ html[data-finora-theme="liquid-glass"] .app .home-notification-button{
  background:var(--lg-panel);border-color:var(--lg-edge);color:var(--green);
  box-shadow:0 3px 8px #345b4b1c,inset 0 1px 1px var(--lg-edge);
 }
+
+/* Home editorial redesign: a static, curved green balance card and a
+   compact statement. No new backdrop filters, animation, or remote assets. */
+.app.home-page .home-editorial-heading{
+ display:flex;flex-direction:row;align-items:center;justify-content:space-between;
+ gap:12px;margin:0 0 15px;min-height:51px;
+}
+.app.home-page .home-editorial-heading .page-title-group{gap:12px;align-items:center}
+.app.home-page .home-editorial-heading .mobile-page-logo{
+ display:block;width:46px;height:46px;flex:none;border-radius:14px;object-fit:contain;
+ box-shadow:0 4px 12px #203e2c22;
+}
+.app.home-page .home-greeting{display:block;color:var(--text);font-size:14px;font-weight:500;line-height:1.3;margin-bottom:3px}
+.app.home-page .home-editorial-heading h1{display:block;color:var(--text);font-size:clamp(23px,3vw,31px);font-weight:760;line-height:1.13;letter-spacing:-.045em;margin:0}
+.app.home-page .home-editorial-heading .home-notification-button{
+ width:46px;height:46px;min-width:46px;min-height:46px;flex-basis:46px;
+ color:var(--text);border-radius:50%;box-shadow:0 5px 14px #203e2c12,inset 0 1px 1px #ffffff66;
+}
+.app.home-page .home-notification-count{top:0;right:0;background:#cb3044}
+.app.home-page .home-overview-finance{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:stretch;margin:0 0 15px;min-width:0}
+.app.home-page .home-balance-area{display:flex;flex-direction:column;gap:10px;min-width:0}
+.app.home-page .home-balance-card{
+ position:relative;isolation:isolate;overflow:hidden;container-type:inline-size;
+ display:grid;grid-template-columns:minmax(0,1fr) clamp(49px,19%,82px);grid-template-areas:"label art" "balance art" "footer footer";align-items:center;gap:8px 9px;
+ min-width:0;min-height:152px;flex:1;padding:15px 17px 13px;
+ border:1px solid #c4f396a6;border-radius:24px;color:#fff;
+ background:
+  radial-gradient(ellipse at 104% -17%,#b1f330 0%,#559a13 27%,transparent 64%),
+  radial-gradient(ellipse at 10% 110%,#235e1b 0%,transparent 68%),
+  linear-gradient(136deg,#1d4b23,#071e12 55%,#0b3515);
+ box-shadow:0 8px 20px #1e4b2527,inset 0 1px 1px #ffffff44;
+}
+.app.home-page .home-balance-card::before,.app.home-page .home-balance-card::after{
+ content:"";position:absolute;pointer-events:none;z-index:-1;border-radius:50%;
+}
+.app.home-page .home-balance-card::before{
+ width:112%;height:172%;left:-39%;top:-80%;transform:rotate(-23deg);
+ background:linear-gradient(145deg,#326b24 0%,#0a2515 64%,#11351a 100%);
+ border:1px solid #7ac43a38;box-shadow:6px 6px 16px #122b11a0;
+}
+.app.home-page .home-balance-card::after{
+ width:94%;height:188%;right:-28%;bottom:-129%;transform:rotate(-40deg);
+ background:linear-gradient(160deg,#76bf0a 0%,#b4f42b 10%,#327817 25%,#0e3015 57%,#061b10 100%);
+ border:1px solid #d0ff6a70;box-shadow:0 -6px 19px #8ced1440;
+}
+.app.home-page .home-balance-label{grid-area:label;display:flex;align-items:center;gap:6px;color:#f3f9ef;font-size:14px;font-weight:500}
+.app.home-page .home-balance-eye{
+ display:grid;place-items:center;width:36px;height:36px;min-width:36px;flex:none;padding:0;
+ color:#fff;background:transparent;border:0;border-radius:10px;
+}
+.app.home-page .home-balance-eye:focus-visible,.app.home-page .home-account-link:focus-visible{outline-color:#d7ff9b}
+.app.home-page .home-balance-value{
+ grid-area:balance;display:block;min-width:0;margin:-4px 0 2px;color:#fff;
+ font-size:clamp(22px,7.4vw,39px);font-size:clamp(16px,calc(136cqi / var(--number-length)),44px);
+ font-weight:785;letter-spacing:-.046em;line-height:1.13;white-space:nowrap;font-variant-numeric:tabular-nums;
+ text-shadow:0 2px 4px #071c124d;
+}
+.app.home-page .home-balance-art{
+ grid-area:art;align-self:center;justify-self:end;width:100%;max-width:83px;aspect-ratio:1;
+ --feature-lime-top:#efffa1;--feature-lime-bottom:#a6ee00;--feature-green-top:#d7ff4e;
+ --feature-green-mid:#a8f000;--feature-green-bottom:#68a900;--feature-edge:#bafa44;
+ --feature-ink:#214905;--feature-highlight:#f3ffd0;--feature-cream-top:#c6ff4b;--feature-cream-bottom:#87c900;
+}
+.app.home-page .home-balance-art .feature-icon-svg{
+ display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 7px 5px #041a1260);
+ transform:rotate(-8deg);animation:none;
+}
+.app.home-page .home-balance-footer{grid-area:footer;display:flex;align-items:center;justify-content:space-between;gap:7px;min-width:0;margin-top:3px}
+.app.home-page .home-account-count{
+ display:inline-flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;
+ font-size:11px;font-weight:550;color:#f7ffef;background:#8cc52b22;border:1px solid #b4ed5180;
+ padding:7px 9px;border-radius:999px;box-shadow:inset 0 1px 6px #b2f14616;
+}
+.app.home-page .home-account-count i{width:7px;height:7px;flex:none;border-radius:50%;background:#baf42d;box-shadow:0 0 7px #a1ed1a80}
+.app.home-page .home-account-link{
+ display:inline-flex;align-items:center;justify-content:flex-end;gap:5px;min-height:38px;min-width:0;white-space:nowrap;
+ border:0;border-radius:9px;background:transparent;color:#f9fff4;padding:4px 0 4px 4px;font-size:11.5px;font-weight:550;
+}
+.app.home-page .home-account-link svg{flex:none}
+.app.home-page .home-savings-quick{display:none}
+.app.home-page .home-finance-summary{
+ min-width:0;container-type:inline-size;margin:0;padding:14px 12px 12px;display:flex;flex-direction:column;justify-content:space-between;gap:11px;
+ border-radius:23px;border:1px solid var(--line);background:var(--card);box-shadow:0 5px 18px #25452b0c,inset 0 1px 1px #ffffff66;
+}
+.app.home-page .home-finance-heading{display:flex;align-items:center;justify-content:space-between;gap:7px;min-width:0}
+.app.home-page .home-finance-heading h2{min-width:0;margin:0;color:var(--text);font-size:clamp(14px,4.7cqi,20px);line-height:1.18;font-weight:750;letter-spacing:-.04em}
+.app.home-page .home-period-select{position:relative;display:flex;align-items:center;gap:4px;flex:none;min-height:34px;max-width:48%;padding:0 8px;color:var(--text);background:var(--soft);border:1px solid var(--line);border-radius:99px}
+.app.home-page .home-period-select svg{flex:none;pointer-events:none}
+.app.home-page .home-period-select select{
+ appearance:none;-webkit-appearance:none;border:0;background:transparent;color:inherit;min-width:0;max-width:100%;padding:7px 0;font-size:12px;font-weight:600;border-radius:0;cursor:pointer;line-height:1.2;
+}
+.app.home-page .home-period-select select:focus-visible{outline-offset:2px}
+.app.home-page .home-flow-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.app.home-page .home-flow-metric{
+ container-type:inline-size;display:grid;grid-template-columns:30px minmax(0,1fr);grid-template-areas:"icon label" "icon amount";align-items:center;gap:3px 7px;
+ min-width:0;padding:11px 9px;border-radius:16px;border:1px solid #dcecd5;
+ background:linear-gradient(135deg,#edf9e5,#dcf0d6b5);color:#176721;box-shadow:0 3px 6px #4f8f3a0d;
+}
+.app.home-page .home-flow-metric.expense{background:linear-gradient(135deg,#ffeff1,#f9dfe4bd);border-color:#f8dce1;color:#b32542;box-shadow:0 3px 6px #b4324310}
+.app.home-page .home-flow-symbol{grid-area:icon;display:grid;place-items:center;width:30px;height:34px;border-radius:10px;background:#d5f2c6;box-shadow:inset 0 1px 2px #ffffff80;color:inherit}
+.app.home-page .expense .home-flow-symbol{background:#ffdade}
+.app.home-page .home-flow-symbol svg{width:22px;height:22px}
+.app.home-page .home-flow-label{grid-area:label;min-width:0;font-size:11.5px;font-weight:600;line-height:1.18;color:var(--text)}
+.app.home-page .home-flow-value{
+ grid-area:amount;display:block;min-width:0;color:inherit;line-height:1.18;
+ font-weight:780;font-variant-numeric:tabular-nums;letter-spacing:-.035em;white-space:nowrap;
+ font-size:clamp(11px,calc(112cqi / var(--number-length)),20px);
+}
+.app.home-page .home-ratio-bar{display:flex;height:19px;border-radius:999px;overflow:hidden;background:var(--soft)}
+.app.home-page .home-ratio-bar>div{display:flex;align-items:center;justify-content:center;min-width:0;overflow:hidden;white-space:nowrap;flex:none}
+.app.home-page .home-ratio-income{background:linear-gradient(100deg,#3d9a36,#367b2e);color:#fff}
+.app.home-page .home-ratio-expense{background:linear-gradient(100deg,#c64f66,#bd405c);color:#fff}
+.app.home-page .home-ratio-bar span{font-size:11px;font-weight:700;line-height:1}
+.app.home-page .home-ratio-bar.is-extreme{height:10px}
+.app.home-page .home-ratio-labels{display:flex;justify-content:space-between;gap:5px;margin-top:4px;color:var(--sub);font-size:10px;font-weight:600}
+.app.home-page .home-ratio-empty{display:grid;place-items:center;min-height:19px;background:var(--soft);color:var(--sub);border-radius:999px;font-size:10px;font-weight:550}
+.app.home-page .home-net-flow{
+ container-type:inline-size;display:grid;grid-template-columns:21px minmax(0,1fr) auto;align-items:center;gap:7px;
+ min-width:0;padding:10px;border-radius:13px;border:1px solid var(--line);background:var(--soft);color:var(--sub);
+}
+.app.home-page .home-net-flow>span{min-width:0;color:var(--text);font-size:12px;font-weight:550}
+.app.home-page .home-net-flow>svg{color:inherit;flex:none}
+.app.home-page .home-net-flow strong{
+ display:block;color:inherit;min-width:0;font-variant-numeric:tabular-nums;white-space:nowrap;
+ letter-spacing:-.035em;font-size:clamp(12px,calc(94cqi / var(--number-length)),21px);font-weight:780;
+}
+.app.home-page .home-net-flow.income{color:#22762d}
+.app.home-page .home-net-flow.expense{color:#bc3049}
+.app.home-page.dark .home-finance-summary,.app.home-page.dark .home-period-select{box-shadow:none}
+.app.home-page.dark .home-flow-metric.income{background:linear-gradient(135deg,#253d28,#1c3027);border-color:#4c7650;color:#b3ef9a}
+.app.home-page.dark .home-flow-metric.expense{background:linear-gradient(135deg,#4a2a33,#32252c);border-color:#825361;color:#ffafba}
+.app.home-page.dark .home-flow-symbol{background:#365d37}
+.app.home-page.dark .expense .home-flow-symbol{background:#693841}
+.app.home-page.dark .home-net-flow.income{color:#b3ef9a}
+.app.home-page.dark .home-net-flow.expense{color:#ffafba}
+html[data-finora-theme="liquid-glass"] .app.home-page .home-finance-summary{background:var(--lg-paper);border-color:var(--lg-edge);box-shadow:var(--lg-shadow)}
+html[data-finora-theme="liquid-glass"] .app.home-page .home-period-select,html[data-finora-theme="liquid-glass"] .app.home-page .home-net-flow{background:var(--lg-panel);border-color:var(--lg-outline)}
+html[data-finora-theme="liquid-glass"] .app.home-page .home-period-select select{background:transparent;border:0}
+html[data-finora-theme="liquid-glass"] .app.home-page .home-balance-card{border-color:#cded9dba;box-shadow:0 8px 20px #1e4b2538,inset 0 1px 1px #ffffff55}
+@media(max-width:410px){
+ .app.home-page .home-editorial-heading h1{font-size:23px}
+ .app.home-page .home-balance-card{padding:13px 14px 11px;gap:6px 6px}
+ .app.home-page .home-finance-summary{padding:12px 10px 10px;gap:10px}
+ .app.home-page .home-flow-metric{grid-template-columns:24px minmax(0,1fr);grid-template-areas:"icon label" "amount amount";padding:9px 9px 10px;gap:5px}
+ .app.home-page .home-flow-symbol{width:24px;height:24px;border-radius:8px}
+ .app.home-page .home-flow-symbol svg{width:17px;height:17px}
+ .app.home-page .home-flow-value{font-size:clamp(12px,calc(152cqi / var(--number-length)),18px)}
+ .app.home-page .home-net-flow{padding:9px 8px;gap:6px}
+ .app.home-page .home-period-select{padding:0 6px;gap:3px}
+ .app.home-page .home-period-select select{font-size:11px}
+ .app.home-page .home-period-select>svg{width:14px;height:14px}
+}
+@media(max-width:340px){
+ .app.home-page .home-editorial-heading .mobile-page-logo{width:40px;height:40px;border-radius:12px}
+ .app.home-page .home-editorial-heading h1{font-size:20px}
+ .app.home-page .home-greeting{font-size:12px}
+ .app.home-page .home-account-count{padding:6px;font-size:10px}
+ .app.home-page .home-account-link{font-size:10px}
+ .app.home-page .home-finance-heading{flex-wrap:wrap}
+ .app.home-page .home-net-flow{grid-template-columns:18px minmax(0,1fr)}
+ .app.home-page .home-net-flow strong{grid-column:2;justify-self:end}
+}
+@media(min-width:761px){
+ .app.home-page .home-overview-finance{grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:16px;margin-bottom:18px}
+ .app.home-page .home-balance-card{min-height:185px;padding:19px 20px 14px}
+ .app.home-page .home-finance-summary{padding:17px 16px;gap:12px}
+ .app.home-page .home-finance-heading h2{font-size:clamp(15px,4.7cqi,22px)}
+ .app.home-page .home-flow-metric{padding:12px;grid-template-columns:34px minmax(0,1fr)}
+ .app.home-page .home-flow-symbol{width:34px;height:39px}
+ .app.home-page .home-flow-label{font-size:13px}
+ .app.home-page .home-flow-value{font-size:clamp(12px,calc(104cqi / var(--number-length)),21px)}
+ .app.home-page .home-account-link,.app.home-page .home-account-count{font-size:13px}
+ .app.home-page .home-savings-quick{
+  display:flex;align-items:center;gap:9px;width:100%;min-height:50px;padding:10px 12px;min-width:0;
+  border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:15px;text-align:left;font-size:12px;
+ }
+ .app.home-page .home-savings-quick>svg{flex:none;color:var(--green)}
+ .app.home-page .home-savings-quick>span{flex:1;min-width:0}
+ .app.home-page .home-savings-quick small{display:block;color:var(--sub);font-size:10px;line-height:1.3}
+ .app.home-page .home-savings-quick strong{font-weight:750;min-width:0;white-space:nowrap}
+ html[data-finora-theme="liquid-glass"] .app.home-page .home-savings-quick{background:var(--lg-paper);border-color:var(--lg-edge)}
+}
+@media(min-width:761px) and (max-width:1050px){
+ .app.home-page .home-flow-metric{grid-template-columns:24px minmax(0,1fr);grid-template-areas:"icon label" "amount amount";gap:5px}
+ .app.home-page .home-flow-symbol{width:24px;height:24px}
+ .app.home-page .home-flow-symbol svg{width:17px;height:17px}
+ .app.home-page .home-flow-value{font-size:clamp(12px,calc(145cqi / var(--number-length)),20px)}
+ .app.home-page .home-finance-heading{flex-wrap:wrap}
+}
+@media(prefers-reduced-transparency:reduce){
+ html[data-finora-theme="liquid-glass"] .app.home-page .home-finance-summary{background:var(--bg)}
+}
+
+/* Keep exceptionally long Rupiah totals intact, without shrinking normal totals. */
+.app.home-page .home-flow-metrics[data-long="true"]{grid-template-columns:minmax(0,1fr)}
+.app.home-page .home-flow-metrics[data-long="true"] .home-flow-metric{
+ grid-template-columns:32px minmax(0,1fr);grid-template-areas:"icon label" "icon amount";
+}
+.app.home-page .home-flow-metrics[data-long="true"] .home-flow-value{font-size:clamp(13px,calc(140cqi / var(--number-length)),21px)}
+.app.home-page .home-net-flow[data-long="true"]{grid-template-columns:21px minmax(0,1fr)}
+.app.home-page .home-net-flow[data-long="true"] strong{grid-column:2;justify-self:end}
+.app.home-page .home-finance-summary{-webkit-backdrop-filter:none;backdrop-filter:none}
