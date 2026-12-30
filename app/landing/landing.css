@@ -445,11 +445,10 @@
 /* Finora feature story: one full-width scene at a time, native scrolling.
    Typography matches the overview section; short viewports and reduced motion use stacked cards. */
 .fl-story-section{--story-ink:#182416;--story-muted:#505952;padding-top:clamp(40px,6vw,84px);padding-bottom:clamp(40px,5vw,70px)}
-.fl-story-heading{padding:0 0 clamp(22px,3.5vw,40px);text-align:left}
+.fl-story-heading{position:static;padding:0 0 clamp(22px,3.5vw,40px);text-align:left}
 .fl-story-heading h2{margin:22px 0;white-space:pre-line;line-height:1.05;font-size:clamp(38px,4.8vw,64px);max-width:20ch;color:var(--fl-ink)}
 .fl-story-heading p{color:#505952;font-size:clamp(16px,1.5vw,20px);max-width:44ch;margin:0;line-height:1.5}
 .fl-story{position:relative;min-width:0}
-.fl-story-stage{display:grid;gap:20px;min-width:0}
 .fl-story-step{position:relative;isolation:isolate;overflow:hidden;display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);align-items:center;gap:clamp(26px,5vw,75px);min-width:0;padding:clamp(27px,5vw,64px);min-height:clamp(440px,42vw,565px);border-radius:32px;border:1px solid #e0e9d5;background:linear-gradient(145deg,#fff 5%,#f2f8ea 46%,#dbefb9 100%);box-shadow:0 14px 44px #253b1512;scroll-margin-top:20px}
 .fl-story-step-1{background:linear-gradient(145deg,#fafcf9,#e9f3e7 55%,#cbded0)}
 .fl-story-step-2{background:linear-gradient(145deg,#f9fcf1,#e8f1d7 60%,#d6eab4)}
@@ -494,58 +493,51 @@
 .fl-story-visual .fl-goals-demo strong,.fl-story-visual .fl-goals-demo b{font-size:13px}
 .fl-story-visual .fl-goals-demo i{height:7px}
 .fl-story-insight-art{width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:20px;box-shadow:0 15px 35px #28421220}
-/* Native paginated feature deck: one scrollport, one card per snap stop.
-   No translated track, per-scroll JavaScript, animated masks or filters. */
+/* One document scroll, with native page-sized card snap stops. Unlike an
+   inner scrollport, a swipe cannot trap the introduction or hide the footer. */
 .fl-story{
  --story-deck-height:100vh;
  --story-deck-height:100svh;
- --story-inset:clamp(26px,5svh,44px);
- --story-peek:var(--story-inset);
+ --story-peek:clamp(26px,5svh,44px);
  --story-gap:clamp(10px,2vw,18px);
  position:relative;min-width:0;isolation:isolate;
 }
-.fl-story-viewport-probe{position:absolute;top:0;left:0;width:0;height:var(--story-deck-height);visibility:hidden;pointer-events:none}
-.fl-story-stage{display:block;min-width:0;position:relative}
-.fl-story-scroll{min-width:0}
-.fl-story-track{display:grid;grid-auto-rows:1fr;gap:var(--story-gap);min-width:0;position:relative}
+.fl-story-track{display:grid;grid-auto-rows:auto;gap:var(--story-gap);min-width:0;position:relative}
 .fl-story-step{
- min-height:max(0px,calc(var(--story-deck-height) - 2 * var(--story-inset) - 2 * var(--story-gap)));
+ min-height:max(0px,calc(var(--story-deck-height) - 2 * var(--story-peek) - 2 * var(--story-gap)));
  scroll-margin-top:16px;
  contain:paint;
  box-shadow:0 4px 12px #253b1510;
 }
-.fl-story-edge{display:none}
-.fl-story[data-snap=true] .fl-story-stage{
- height:var(--story-stage-height);isolation:isolate;
-}
-.fl-story[data-snap=true] .fl-story-scroll{
- height:100%;overflow-y:auto;overflow-x:hidden;scroll-snap-type:y mandatory;
- scrollbar-width:none;overscroll-behavior-y:auto;touch-action:pan-y pinch-zoom;
-}
-.fl-story[data-snap=true] .fl-story-scroll::-webkit-scrollbar{display:none}
-.fl-story[data-snap=true] .fl-story-scroll:focus-visible{outline:2px solid #639c25;outline-offset:3px;border-radius:24px}
-.fl-story[data-snap=true] .fl-story-track{
- padding-block:calc(var(--story-peek) + var(--story-gap));
-}
-.fl-story[data-snap=true] .fl-story-step{
- scroll-snap-align:center;scroll-snap-stop:always;scroll-margin:0;
-}
-/* First/last bookends: only draw the small visible edge, not a full
-   fake card. Neighboring peeks use actual cards between those boundaries. */
-.fl-story[data-snap=true] .fl-story-track::before,
-.fl-story[data-snap=true] .fl-story-track::after{
- content:"";position:absolute;left:8px;right:8px;height:var(--story-peek);
- border:1px solid #e5ecdf;border-radius:20px;
- background:linear-gradient(145deg,#fbfcf9,#eef6e8 58%,#def0cc);
- pointer-events:none;
-}
-.fl-story[data-snap=true] .fl-story-track::before{top:0}
-.fl-story[data-snap=true] .fl-story-track::after{bottom:0}
-.fl-story[data-snap=true] .fl-story-edge{
- display:block;position:absolute;inset:0;z-index:2;pointer-events:none;
- background:
-  linear-gradient(to bottom,#fbfcf9,#fbfcf9d9 42%,#fbfcf900) top/100% var(--story-peek) no-repeat,
-  linear-gradient(to top,#fbfcf9,#fbfcf9d9 42%,#fbfcf900) bottom/100% var(--story-peek) no-repeat;
+@media(min-height:561px) and (prefers-reduced-motion:no-preference){
+ /* Proximity (not mandatory) leaves the rest of the landing page and
+    unusually tall cards reachable, including browser zoom and the footer. */
+ html:has(.finora-landing .fl-story){scroll-snap-type:y proximity}
+ .fl-story-step{scroll-snap-align:center;scroll-snap-stop:always;scroll-margin:0}
+ .fl-story-track{padding-block:calc(var(--story-peek) + var(--story-gap))}
+ /* Small bookends preserve the neighboring edge on the first/last page. */
+ .fl-story-track::before,.fl-story-track::after{
+  content:"";position:absolute;left:8px;right:8px;height:var(--story-peek);
+  border:1px solid #e5ecdf;border-radius:20px;
+  background:linear-gradient(145deg,#fbfcf9,#eef6e8 58%,#def0cc);
+  pointer-events:none;
+ }
+ .fl-story-track::before{top:0}
+ .fl-story-track::after{bottom:0}
+ /* Only two narrow, static gradient strips stick within the card region.
+    They have no hit target, backdrop filter, animation, or effect on layout. */
+ .fl-story::before,.fl-story::after{
+  content:"";display:block;position:sticky;height:var(--story-peek);
+  width:100%;z-index:2;pointer-events:none;
+ }
+ .fl-story::before{
+  top:0;margin-bottom:calc(-1 * var(--story-peek));
+  background:linear-gradient(to bottom,#fbfcf9,#fbfcf9d9 42%,#fbfcf900);
+ }
+ .fl-story::after{
+  bottom:0;margin-top:calc(-1 * var(--story-peek));
+  background:linear-gradient(to top,#fbfcf9,#fbfcf9d9 42%,#fbfcf900);
+ }
 }
 /* Still illustrations retain the complete design without competing with
    scrolling. The only motion in this deck is the native scroll itself. */
@@ -636,10 +628,4 @@
  .fl-story-visual .fl-goals-demo>div{padding:7px}
  .fl-story-insight-art{max-height:165px}
 }
-@media(max-height:560px),(prefers-reduced-motion:reduce){
- .fl-story[data-snap=true] .fl-story-stage{height:auto}
- .fl-story[data-snap=true] .fl-story-scroll{height:auto;overflow:visible;scroll-snap-type:none}
- .fl-story[data-snap=true] .fl-story-track{padding-block:0}
- .fl-story[data-snap=true] .fl-story-track::before,.fl-story[data-snap=true] .fl-story-track::after,.fl-story[data-snap=true] .fl-story-edge{display:none}
- .fl-story[data-snap=true] .fl-story-step{scroll-snap-align:none;scroll-margin-top:16px}
-}
+
