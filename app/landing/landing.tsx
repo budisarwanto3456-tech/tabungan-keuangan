@@ -82,69 +82,13 @@ const storyDetails={
  ]
 } as const;
 function FeatureStory({t,lang}:{t:typeof copy[Language];lang:Language}){
- // Use the browser's native scroll snap for the feature deck. No scroll
- // listener, scroll-linked transform, rAF loop or React update per gesture.
- const story=useRef<HTMLDivElement>(null),stage=useRef<HTMLDivElement>(null),scroll=useRef<HTMLDivElement>(null),track=useRef<HTMLDivElement>(null),probe=useRef<HTMLSpanElement>(null);
- const [snapped,setSnapped]=useState(false);
+ // The deck uses the document's native scroll. Only the cards are snap
+ // targets, so the intro and the sections after the deck scroll normally.
  const details=storyDetails[lang];
- useEffect(()=>{
-  const root=story.current,strip=track.current,viewport=probe.current;
-  if(!root||!strip||!viewport)return;
-  const cards=Array.from(strip.querySelectorAll<HTMLElement>('.fl-story-step'));
-  const reduce=window.matchMedia('(prefers-reduced-motion: reduce)');
-  let enabled=false,geometry='';
-  const measure=()=>{
-   const height=viewport.offsetHeight||window.innerHeight;
-   const card=Math.max(0,...cards.map(node=>node.offsetHeight));
-   const gap=parseFloat(getComputedStyle(strip).rowGap)||0;
-   const peek=Math.min(44,Math.floor((height-card)/2-gap));
-   const next=typeof CSS!=='undefined'&&CSS.supports('scroll-snap-type','y mandatory')&&!reduce.matches&&height>560&&card>0&&peek>=16;
-   // If text zoom, orientation or a short viewport makes a full card too
-   // tall, keep all content readable in ordinary document flow.
-   if(next){
-    const h=card+2*(gap+peek);
-    const key=[card,gap,peek,h].join(':');
-    if(key!==geometry){
-     geometry=key;
-     root.style.setProperty('--story-peek',peek+'px');
-     root.style.setProperty('--story-stage-height',h+'px');
-    }
-   }
-   if(next!==enabled){enabled=next;setSnapped(next)}
-  };
-  const resize=typeof ResizeObserver!=='undefined'?new ResizeObserver(measure):null;
-  if(resize){resize.observe(strip);resize.observe(viewport)}
-  else window.addEventListener('resize',measure,{passive:true});
-  reduce.addEventListener('change',measure);
-  measure();
-  return()=>{resize?.disconnect();if(!resize)window.removeEventListener('resize',measure);reduce.removeEventListener('change',measure)};
- },[]);
- // Keep real card IDs in both modes. A footer link or copied URL centers
- // the deck and its target; normal scrolling never runs this code.
- useEffect(()=>{
-  if(!snapped)return;
-  const deck=stage.current,scroller=scroll.current;
-  if(!deck||!scroller)return;
-  const jumpToHash=()=>{
-   const hash=location.hash.slice(1);
-   if(!featureIds.includes(hash))return;
-   const card=document.getElementById(hash);
-   if(!card||!scroller.contains(card))return;
-   const offset=card.offsetTop-(scroller.clientHeight-card.offsetHeight)/2;
-   scroller.scrollTo({top:Math.max(0,offset),behavior:'instant'});
-   deck.scrollIntoView({block:'center',behavior:'instant'});
-  };
-  jumpToHash();
-  window.addEventListener('hashchange',jumpToHash);
-  return()=>window.removeEventListener('hashchange',jumpToHash);
- },[snapped]);
  return <section className="fl-container fl-section fl-story-section" id="features">
   <header className="fl-story-heading"><h2>{t.featuresTitle}</h2><p>{t.featuresText}</p></header>
-  <div className="fl-story" ref={story} data-snap={snapped}>
-   <span className="fl-story-viewport-probe" ref={probe} aria-hidden="true"/>
-   <div className="fl-story-stage" ref={stage}>
-    <div className="fl-story-scroll" ref={scroll} tabIndex={snapped?0:undefined} role={snapped?'region':undefined} aria-label={snapped?(lang==='id'?'Geser untuk berpindah antarfitur Finora':'Scroll between Finora features'):undefined}>
-    <div className="fl-story-track" ref={track}>
+  <div className="fl-story">
+   <div className="fl-story-track">
     {t.features.map(([title,description],i)=>{const Icon=featureIcons[i],detail=details[i];return <article key={i} id={featureIds[i]} className={'fl-story-step fl-story-step-'+i}>
      <div className="fl-story-glow" aria-hidden="true"/>
      <div className="fl-story-scene-copy"><span className="fl-feature-icon"><Icon size={28}/></span><h3>{title}</h3><p>{description}</p><div className="fl-story-tags">{detail.tags.map(tag=><span key={tag}>{tag}</span>)}</div></div>
@@ -154,9 +98,6 @@ function FeatureStory({t,lang}:{t:typeof copy[Language];lang:Language}){
       <small className="fl-story-demo">{t.example}</small>
      </div>
     </article>})}
-    </div>
-    </div>
-    <div className="fl-story-edge" aria-hidden="true"/>
    </div>
   </div>
   <p className="fl-demo-note">{t.illustration}</p>
