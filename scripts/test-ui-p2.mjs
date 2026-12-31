@@ -79,6 +79,45 @@ try{
   await noOverflow(page,name+' empty');await nav(page,390,'Beranda');
  }
  await context.close();console.log('P2 empty-state navigation PASS');
+ // Confirmed transaction feedback: actual React UI and mocked PUT, no production data.
+ for(const [width,height,theme,dark,kind,title] of [
+  [390,844,'classic',false,'Pengeluaran','Pengeluaran berhasil dicatat'],
+  [320,568,'liquid-glass',true,'Pemasukan','Pemasukan berhasil dicatat'],
+ ]){
+  const {context,page}=await contextFor(width,height,fixture,theme,dark);
+  let acknowledge;const gate=new Promise(resolve=>{acknowledge=resolve});
+  await page.route('**/api/workspace',async route=>{
+   if(route.request().method()!=='PUT')return route.fallback();
+   await gate;await route.fulfill({json:{revision:2,notificationCount:0}});
+  });
+  await nav(page,width,'Scan');
+  await page.locator('.manual-actions').getByRole('button',{name:kind,exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Tambah transaksi'});await dialog.waitFor();
+  await dialog.getByLabel('Nama',{exact:true}).fill('QA notifikasi dummy');
+  await dialog.getByLabel('Nominal (Rp)',{exact:true}).fill('25000');
+  const pending=page.waitForRequest(req=>req.method()==='PUT'&&new URL(req.url()).pathname==='/api/workspace');
+  await dialog.getByRole('button',{name:'Simpan',exact:true}).click();
+  const request=await pending;
+  assert.equal(request.postDataJSON().data.tx[0].name,'QA notifikasi dummy');
+  assert.equal(await page.locator('.finora-release-notice').count(),0,'No success before acknowledgement');
+  acknowledge();
+  const notice=page.locator('.finora-release-notice');await notice.waitFor({timeout:10000});
+  assert((await notice.innerText()).includes(title));
+  assert((await notice.innerText()).includes('Rp25.000'));
+  const geometry=await notice.evaluate(el=>{
+   const r=el.getBoundingClientRect(),layer=el.parentElement;
+   return {w:r.width,x:r.x,y:r.y,h:r.height,viewportW:innerWidth,viewportH:innerHeight,blur:getComputedStyle(layer,'::before').backdropFilter,overlayPointer:getComputedStyle(layer).pointerEvents,cardPointer:getComputedStyle(el).pointerEvents};
+  });
+  assert(Math.abs(geometry.x+geometry.w/2-geometry.viewportW/2)<3,JSON.stringify(geometry));
+  assert(geometry.w<=248&&geometry.x>=0&&geometry.y>=0&&geometry.y+geometry.h<=geometry.viewportH,JSON.stringify(geometry));
+  assert(geometry.y+geometry.h/2<geometry.viewportH/2,JSON.stringify(geometry));
+  assert(geometry.blur.includes('blur(5px)'),JSON.stringify(geometry));
+  assert.equal(geometry.overlayPointer,'none');assert.equal(geometry.cardPointer,'auto');
+  await screenshot(page,theme+'-confirmation');
+  if(theme==='classic')await notice.waitFor({state:'detached',timeout:6500});
+  else{await notice.getByRole('button',{name:'Tutup pemberitahuan'}).click();await notice.waitFor({state:'detached'});}
+  await context.close();console.log('Transaction confirmation after server ACK, '+theme+' PASS');
+ }
  // Actual Chromium service-worker integration, isolated from accounts.
  const pwaContext=await browser.newContext({serviceWorkers:'allow',reducedMotion:'reduce'});
  const pwa=await pwaContext.newPage();

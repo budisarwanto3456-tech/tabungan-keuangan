@@ -116,4 +116,21 @@ export function mergeWorkspace<T>(base:T,local:T,remote:T,asOf=financialDay()):T
  return validateWorkspace(merged,r,asOf)?null:merged as T;
 }
 
-
+// A confirmation describes only transactions in the acknowledged save, not a
+// later local draft or unrelated changes from another device.
+export type ActionNotice={kind:'success'|'error'|'deleted'|'info';title:string;detail?:string;amount?:number};
+type NoticeTransaction={id:string;name:string;type:'income'|'expense'|'transfer';amount:number};
+export function transactionNotice(previous:readonly NoticeTransaction[],saved:readonly NoticeTransaction[]):ActionNotice|null{
+ const before=new Map(previous.map(t=>[t.id,t]));
+ const after=new Map(saved.map(t=>[t.id,t]));
+ const added=saved.filter(t=>!before.has(t.id));
+ const edited=saved.filter(t=>before.has(t.id)&&!sameRecord(before.get(t.id),t));
+ const removed=previous.filter(t=>!after.has(t.id));
+ const count=added.length+edited.length+removed.length;
+ if(!count)return null;
+ if(count>1)return {kind:'success',title:'Transaksi berhasil disimpan',detail:count+' perubahan transaksi dikonfirmasi server.'};
+ if(removed.length)return {kind:'deleted',title:'Transaksi berhasil dihapus',detail:removed[0].name};
+ const t=added[0]??edited[0];
+ const title=edited.length?'Transaksi berhasil diperbarui':t.type==='income'?'Pemasukan berhasil dicatat':t.type==='transfer'?'Transfer berhasil dicatat':'Pengeluaran berhasil dicatat';
+ return {kind:'success',title,amount:t.amount,detail:t.name};
+}

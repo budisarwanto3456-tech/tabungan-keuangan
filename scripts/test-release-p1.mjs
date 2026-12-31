@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {balances,validateWorkspace,mergeWorkspace,financialDay} from '../lib/financial.ts';
+import {balances,validateWorkspace,mergeWorkspace,financialDay,transactionNotice} from '../lib/financial.ts';
 import {summarizeMonth} from '../lib/dashboard-summary.ts';
 import {notificationRules,defaults} from '../lib/notifications.ts';
 import {csvCell,snapshotConfirmed,recoveryDraft,parseRecoveryDraft} from '../lib/release-data.ts';
@@ -39,3 +39,26 @@ assert.deepEqual(mergeWorkspace(recovered.base,recovered.local,after,day),after,
 const conflicting={...goal,tx:[{...tx,amount:1}]};
 assert.equal(mergeWorkspace(recovered.base,recovered.local,conflicting,day),null);
 console.log('P1: date cutoff, legacy data, savings gap, weekly report, CSV, server confirmation and account-bound recovery PASS');
+
+// Confirmation messages are derived from acknowledged snapshots only.
+const sample={...tx,id:'test-expense',amount:25000};
+const sampleIncome={...sample,id:'test-income',type:'income'};
+const sampleTransfer={...sample,id:'test-transfer',type:'transfer'};
+for(const [before,confirmed,title,amount] of [
+ [[],[sample],'Pengeluaran berhasil dicatat',25000],
+ [[],[sampleIncome],'Pemasukan berhasil dicatat',25000],
+ [[],[sampleTransfer],'Transfer berhasil dicatat',25000],
+ [[sample],[{...sample,amount:30000}],'Transaksi berhasil diperbarui',30000],
+ [[sample],[{...sample,detail:'Catatan baru'}],'Transaksi berhasil diperbarui',25000],
+ [[sample],[],'Transaksi berhasil dihapus',undefined],
+ [[sample],[sample],undefined,undefined],
+ [[sample,sampleIncome],[sampleIncome,sample],undefined,undefined],
+ [[],[sample,sampleIncome,sampleTransfer],'Transaksi berhasil disimpan',undefined],
+ [[sample],[{...sample,name:'Nama baru'},sampleIncome],'Transaksi berhasil disimpan',undefined],
+]){
+ const notice=transactionNotice(before,confirmed);
+ assert.equal(notice?.title,title);
+ assert.equal(notice?.amount,amount);
+}
+assert.equal(transactionNotice([sample],[Object.fromEntries(Object.entries(sample).reverse())]),null,'property order is not a transaction change');
+console.log('Transaction action feedback: 11 acknowledgement cases PASS');
