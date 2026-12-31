@@ -19,11 +19,8 @@ export function SplashScreen({ready,onDone}:{ready:boolean;onDone:(done:boolean)
  const [phase,setPhase]=useState<'boot'|'playing'|'ended'|'static'>('boot');
  const [leaving,setLeaving]=useState(false);
  useEffect(()=>{
-  // Full brand motion once per tab/session; reloads, Data Saver and slow
-  // connections use the original lightweight logo instead of downloading video.
-  const connection=(navigator as Navigator&{connection?:{saveData?:boolean;effectiveType?:string}}).connection;
-  let seen=false;try{seen=sessionStorage.getItem('finora-motion-played-v2')==='1'}catch{}
-  if(seen||window.matchMedia('(prefers-reduced-motion: reduce)').matches||connection?.saveData||/^(slow-2g|2g|3g)$/.test(connection?.effectiveType||'')){setPhase('static');return}
+  // Replay the original brand motion on each fresh application mount.
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){setPhase('static');return}
   setPhase(p=>p==='boot'?'playing':p);
   // A stalled download or unsupported decoder must not keep users on the splash.
   const timeout=window.setTimeout(()=>setPhase(p=>p==='playing'?'static':p),6500);
@@ -39,7 +36,6 @@ export function SplashScreen({ready,onDone}:{ready:boolean;onDone:(done:boolean)
  },[phase]);
  useEffect(()=>{
   if(!ready||(phase!=='ended'&&phase!=='static'))return;
-  try{sessionStorage.setItem('finora-motion-played-v2','1')}catch{}
   if(phase==='static'){onDone(true);return}
   setLeaving(true);
   const timeout=window.setTimeout(()=>onDone(true),260);
