@@ -392,7 +392,7 @@
 .fl-ribbon.fl-in-view .fl-run{animation-play-state:running}
 .fl-run span{display:flex;align-items:center;gap:9px;padding:0 28px;white-space:nowrap;font-size:15px;font-weight:600;color:#46563e}
 .fl-run svg{color:#668c35}
-@keyframes fl-travel{to{transform:translateX(-100%)}}
+@keyframes fl-travel{from{transform:translateX(0)}to{transform:translateX(-100%)}}
 @media(prefers-reduced-motion:reduce){
  .fl-ribbon{overflow-x:auto}.fl-run{animation:none}.fl-run[aria-hidden=true]{display:none}
 }
@@ -602,10 +602,7 @@
  .finora-landing .fl-hero-float:after,.finora-landing .fl-hero-income:after,
  .finora-landing .fl-wallet-card:after,.finora-landing .fl-balance:after,
  .finora-landing .fl-scan-line{animation:none}
- .fl-ribbon{overflow-x:auto;scrollbar-width:none}
- .fl-ribbon::-webkit-scrollbar{display:none}
- .fl-ribbon .fl-run{animation:none}
- .fl-ribbon .fl-run[aria-hidden=true]{display:none}
+ /* The ribbon uses the existing transform-only animation, paused outside the viewport. */
 }
 @media(max-height:560px),(prefers-reduced-motion:reduce){
  .fl-story-step{min-height:0}
