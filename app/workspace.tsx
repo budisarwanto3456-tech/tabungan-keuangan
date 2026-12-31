@@ -8,7 +8,7 @@ import {useMobile} from './use-mobile';
 import {useFinoraTheme} from './theme-preference';
 import {FeatureShortcut, type FeatureIconName} from './feature-icons';
 import {summarizeMonth,pageOf} from '../lib/dashboard-summary';
-import {csvCell,snapshotConfirmed,recoveryDraft,parseRecoveryDraft} from '../lib/release-data';
+import {csvCell,snapshotConfirmed,recoveryDraft,parseRecoveryDraft,transactionNotice,type ActionNotice} from '../lib/release-data';
 import {receiptExpense,type ResolvedReceipt} from '../lib/receipt';
 import AuthScreen,{type AuthStage,type EmailChallenge} from './auth-screen';
 import {MoneyLoader,SplashScreen} from './money-loader';
@@ -56,13 +56,14 @@ const quickPageIcons: Partial<Record<(typeof nav)[number][0], FeatureIconName>> 
 };
 const quickTransactionIcons = [['Pemasukan','income'],['Pengeluaran','expense'],['Transfer','transfer']] as const;
 const colors=['#a6f300','#d8ad56','#7b8fe1','#e58f79','#d5eea1','#a0a9b5','#64748b','#c2a3d3'];
-type ActionNotice={kind:'success'|'error'|'deleted'|'info';title:string;detail?:string;amount?:string};
-function ActionFeedback({notice,onClose}:{notice:ActionNotice;onClose:()=>void}){
- const Icon=notice.kind==='error'?AlertCircle:notice.kind==='deleted'?Trash2:notice.kind==='info'?Info:Check;
- return <div className={'finora-release-notice tone-'+notice.kind} role={notice.kind==='error'?'alert':'status'} aria-live={notice.kind==='error'?'assertive':'polite'}>
-  <span className="release-notice-icon" aria-hidden="true"><Icon size={22}/></span>
-  <div className="release-notice-copy"><strong>{notice.title}</strong>{notice.amount&&<b>{notice.amount}</b>}{notice.detail&&<p>{notice.detail}</p>}</div>
-  <button type="button" className="release-notice-close" aria-label="Tutup pemberitahuan" onClick={onClose}><X size={18}/></button>
+function ActionFeedback({notice,onClose,money}:{notice:ActionNotice;onClose:()=>void;money:(amount:number)=>string}){
+ const Icon=notice.kind==='error'?X:notice.kind==='deleted'?Trash2:notice.kind==='info'?Info:Check;
+ return <div className="finora-release-notice-layer">
+  <div className={'finora-release-notice tone-'+notice.kind} role={notice.kind==='error'?'alert':'status'} aria-live={notice.kind==='error'?'assertive':'polite'}>
+   <button type="button" className="release-notice-close" aria-label="Tutup pemberitahuan" onClick={onClose}><X size={17}/></button>
+   <span className="release-notice-icon" aria-hidden="true"><Icon size={27} strokeWidth={2.6}/></span>
+   <div className="release-notice-copy"><strong>{notice.title}</strong>{notice.amount!==undefined&&<b>{money(notice.amount)}</b>}{notice.detail&&<p>{notice.detail}</p>}</div>
+  </div>
  </div>;
 }
 const emptyModules={
@@ -117,15 +118,20 @@ function App(){
  const loadCloud=async()=>{if(cloudBusy||!cloudUser)return;if(dirty&&!confirm('Muat ulang dan buang perubahan yang belum disimpan?'))return;setCloudBusy(true);setCloudMsg('');try{applyCloud(await cloudRequest('/api/workspace'));setShowLogin(false);setToast('Data terbaru dimuat')}catch(e){setCloudMsg((e as Error).message)}finally{setCloudBusy(false)}};
  useEffect(()=>{if(navFocus.current){navFocus.current=false;pageHeading.current?.focus({preventScroll:true})}},[page]);
  const finishOnboard=()=>{localStorage.setItem('finora-onboarded-v1','1');setOnboard(false)};
+ const showConfirmedFeedback=(base:Data,saved:Data,allSaved:boolean)=>{
+  const notice=transactionNotice(base.tx,saved.tx);
+  // A transaction in this snapshot can be confirmed even if a newer edit is pending.
+  if(notice||allSaved){setToast('');setFeedback(notice??{kind:'success',title:'Perubahan tersimpan',detail:'Data sudah dikonfirmasi server.'})}
+ };
  const saveCloud=async()=>{
   if(!dirty||cloudBusy||saveLock.current||!cloudUser||showLogin)return;
   saveLock.current=true;setCloudBusy(true);setSaveFailure('');
-  const snapshot=JSON.stringify(dataRef.current),base=JSON.parse(cloudSaved) as Data;
+  const snapshot=JSON.stringify(dataRef.current),base=JSON.parse(cloudSaved) as Data,sent=JSON.parse(snapshot) as Data;
   try{
-   const x=await cloudRequest('/api/workspace','PUT',{data:JSON.parse(snapshot),revision:cloudRev});
+   const x=await cloudRequest('/api/workspace','PUT',{data:sent,revision:cloudRev});
    if(!Number.isSafeInteger(x.revision)||x.revision<=cloudRev)throw Error('Konfirmasi penyimpanan belum valid. Coba lagi.');
    retryCount.current=0;setCloudRev(x.revision);setCloudSaved(snapshot);
-   if(snapshotConfirmed(snapshot,dataRef.current)){setToast('');setFeedback({kind:'success',title:'Perubahan tersimpan',detail:'Data sudah dikonfirmasi server.'})}
+   showConfirmedFeedback(base,sent,snapshotConfirmed(snapshot,dataRef.current));
    if(x.notificationCount>0)window.dispatchEvent(new Event('finora-notifications-changed'));
   }catch(e){
    const status=(e as any).status;
@@ -135,18 +141,17 @@ function App(){
      const local=dataRef.current;
      // If a response was lost after the server committed, recognize identical records
      // and rebase any edits made in the meantime rather than duplicating them.
-     const sent=JSON.parse(snapshot) as Data;
      const mergeBase=canonical(sent)===canonical(latest.data)?sent:base;
      const merged=mergeWorkspace(mergeBase,local,latest.data as Data);
      if(!merged)throw new Error('Konflik pada catatan yang sama. Unduh salinan perubahan lokal sebelum memuat ulang.');
      retryCount.current=0;
      setCloudRev(latest.revision);setCloudSaved(JSON.stringify(latest.data));dataRef.current=merged;setData(merged);
-     if(canonical(merged)===canonical(latest.data)){setCloudSaved(JSON.stringify(merged));setFeedback({kind:'success',title:'Perubahan tersimpan',detail:'Data sudah dikonfirmasi server.'})}
+     if(canonical(merged)===canonical(latest.data)){setCloudSaved(JSON.stringify(merged));showConfirmedFeedback(base,local,true)}
      else setToast('Perubahan digabungkan, menunggu penyimpanan server');
-    }catch(conflict){setSaveFailure((conflict as Error).message)}
+    }catch(conflict){const message=(conflict as Error).message;setSaveFailure(message);setFeedback({kind:'error',title:'Perubahan belum tersimpan',detail:message})}
    }else if((!status||status>=500)&&retryCount.current<3){
     retryCount.current++;setSaveFailure('Koneksi terputus. Perubahan masih ada; mencoba kembali.');
-   }else{setSaveFailure((e as Error).message)}
+   }else{const message=(e as Error).message;setSaveFailure(message);setFeedback({kind:'error',title:'Perubahan belum tersimpan',detail:message})}
   }finally{saveLock.current=false;setCloudBusy(false)}
  };
  useEffect(()=>{
@@ -158,7 +163,7 @@ function App(){
  useEffect(()=>{try{localStorage.removeItem('finora-demo');localStorage.removeItem('finora-mode');sessionStorage.removeItem('finora-guest');setDark(localStorage.getItem('finora-dark')==='true');setHidden(localStorage.getItem('finora-hidden')==='true')}catch{}setReady(true)},[]);
  useEffect(()=>{if(ready){localStorage.setItem('finora-dark',String(dark));localStorage.setItem('finora-hidden',String(hidden))}},[ready,dark,hidden]);
  useEffect(()=>{if(toast){const t=setTimeout(()=>setToast(''),2500);return()=>clearTimeout(t)}},[toast]);
- useEffect(()=>{if(feedback){const t=setTimeout(()=>setFeedback(null),4500);return()=>clearTimeout(t)}},[feedback]);
+ useEffect(()=>{if(feedback&&!modal){const t=setTimeout(()=>setFeedback(null),4500);return()=>clearTimeout(t)}},[feedback,modal]);
  const money=(n:number)=>hidden?'Rp ••••••':idr(n);
  const periods=useMemo(()=>homeMonths(day.slice(0,7),data.tx.filter(t=>t.date<=day).map(t=>t.date)),[data.tx,day]);
  const accountBalances=useMemo(()=>balances(data,day),[data,day]);
@@ -315,7 +320,7 @@ function App(){
  {['tx','debts','events','wish'].includes(modal)&&<label>Tanggal<input required type="date" max={modal==='tx'?day:undefined} value={form.date} onChange={e=>change('date',e.target.value)}/></label>}
  {err&&<p className="warning" role="alert">{err}</p>}<div className="modal-actions">{modal==='tx'&&edit&&<button type="button" className="btn delete-tx" onClick={()=>remove('tx',edit.id)}><Trash2 size={15}/> Hapus</button>}<button type="button" className="btn" onClick={()=>setModal(null)}>Batal</button><button type="submit" className="btn primary"><Check size={17}/> Simpan</button></div></form></UiDialog>}
  {toast&&<div className="toast" role="status"><Check size={20}/>{toast}</div>}
- {feedback&&!modal&&<ActionFeedback notice={feedback} onClose={()=>setFeedback(null)}/>}
+ {feedback&&!modal&&<ActionFeedback notice={feedback} money={money} onClose={()=>setFeedback(null)}/>}
  </div>
 }
 export default App;
