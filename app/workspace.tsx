@@ -8,13 +8,13 @@ import {useMobile} from './use-mobile';
 import {useFinoraTheme} from './theme-preference';
 import {FeatureShortcut, type FeatureIconName} from './feature-icons';
 import {summarizeMonth,pageOf} from '../lib/dashboard-summary';
-import {csvCell,snapshotConfirmed,recoveryDraft,parseRecoveryDraft,transactionNotice,type ActionNotice} from '../lib/release-data';
+import {csvCell,snapshotConfirmed,recoveryDraft,parseRecoveryDraft} from '../lib/release-data';
 import {receiptExpense,type ResolvedReceipt} from '../lib/receipt';
 import AuthScreen,{type AuthStage,type EmailChallenge} from './auth-screen';
 import {MoneyLoader,SplashScreen} from './money-loader';
 
 import {UserRound} from 'lucide-react';
-import {balances, validateWorkspace, canonical, mergeWorkspace, fundAccount, financialDay} from '../lib/financial';
+import {balances, validateWorkspace, canonical, mergeWorkspace, fundAccount, financialDay, transactionNotice, type ActionNotice} from '../lib/financial';
 
 import {GoalArt,GoalPicker} from './goal-icons';
 import {TransactionArt,AccountArt} from './transaction-art';
