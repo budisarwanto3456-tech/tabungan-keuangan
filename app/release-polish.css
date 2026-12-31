@@ -62,22 +62,48 @@
 .app .finora-empty p{margin:0;max-width:340px;color:var(--sub);font-size:13px;line-height:1.55}
 .app .finora-empty .btn{margin-top:4px;min-height:42px}
 .app.dark .finora-empty-art{background:linear-gradient(145deg,#d7ff7426,#a6f30008)}
-/* Feedback is non-modal: recording the next transaction remains possible. */
-.app .finora-release-notice{
- position:fixed;z-index:90;right:24px;top:84px;width:min(390px,calc(100vw - 32px));
- display:flex;align-items:center;gap:12px;padding:12px 10px 12px 12px;border-radius:17px;
- color:var(--text);background:var(--card);border:1px solid var(--line);box-shadow:0 10px 38px #13201026;
- animation:finora-notice-in .22s ease-out both;
+/* Temporary centered action confirmation, shared by both themes. */
+.app .finora-release-notice-layer{
+ position:fixed;inset:0;z-index:150;display:grid;place-items:center;
+ padding:16px 16px calc(16px + min(15vh,130px));
+ padding-bottom:calc(16px + min(15dvh,130px));pointer-events:none;
 }
-.app .release-notice-icon{width:39px;height:39px;display:grid;place-items:center;flex:none;background:#dfffad;color:#314b02;border-radius:13px}
-.app .tone-error .release-notice-icon{background:#fee2e2;color:#a52828}
-.app .tone-info .release-notice-icon{background:#dbeafe;color:#215797}
-.app .tone-deleted .release-notice-icon{background:#ffedd5;color:#9a3412}
-.app .release-notice-copy{flex:1;min-width:0;overflow-wrap:anywhere}
-.app .release-notice-copy strong,.app .release-notice-copy b{display:block;font-size:14px;line-height:1.3}
-.app .release-notice-copy p{font-size:12px;color:var(--sub);margin:3px 0 0;line-height:1.45}
-.app .release-notice-close{display:grid;place-items:center;width:38px;height:42px;flex:none;color:var(--sub);border:0;border-radius:10px;background:transparent}
-@keyframes finora-notice-in{from{opacity:0;transform:translateY(-9px)}to{opacity:1;transform:translateY(0)}}
+.app .finora-release-notice-layer::before{
+ content:"";position:absolute;inset:0;background:#14231a26;pointer-events:none;
+}
+.app.dark .finora-release-notice-layer::before{background:#050d1052}
+@supports ((backdrop-filter:blur(5px)) or (-webkit-backdrop-filter:blur(5px))){
+ .app .finora-release-notice-layer::before{-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px)}
+}
+.app .finora-release-notice{
+ position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:11px;
+ width:min(100%,248px);min-height:155px;max-height:100%;overflow:auto;box-sizing:border-box;
+ padding:20px 16px 18px;border-radius:18px;color:var(--text);background:var(--card);border:1px solid var(--line);
+ box-shadow:0 14px 42px #13201030;pointer-events:auto;text-align:center;animation:finora-notice-in .25s ease-out both;
+}
+.app .release-notice-icon{width:48px;height:48px;display:grid;place-items:center;flex:none;background:#179b52;color:#fff;border-radius:50%;animation:finora-notice-pop .35s cubic-bezier(.2,.85,.35,1.2) both}
+.app .tone-error .release-notice-icon{background:#cc354c;color:#fff}
+.app .tone-info .release-notice-icon{background:#2866a9;color:#fff}
+.app .tone-deleted .release-notice-icon{background:#a65a18;color:#fff}
+.app .tone-success .release-notice-icon svg,.app .tone-error .release-notice-icon svg{stroke-dasharray:70;stroke-dashoffset:70;animation:finora-notice-draw .4s .08s ease-out forwards}
+.app .release-notice-copy{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.app .release-notice-copy strong{display:block;font-size:14px;line-height:1.35;font-weight:650}
+.app .release-notice-copy b{display:block;font-size:17px;line-height:1.35;margin-top:3px;font-variant-numeric:tabular-nums}
+.app .release-notice-copy p{font-size:12px;color:var(--sub);margin:4px 0 0;line-height:1.45}
+.app .release-notice-close{position:absolute;right:8px;top:8px;display:grid;place-items:center;width:32px;height:32px;padding:0;color:var(--sub);border:0;border-radius:10px;background:transparent;cursor:pointer}
+html[data-finora-theme="liquid-glass"] .app .finora-release-notice{background:linear-gradient(150deg,#f8fdf9f2,#e4f2e6ed);border-color:#ffffffc9;box-shadow:0 14px 42px #13201030,inset 0 1px 1px #fff}
+html[data-finora-theme="liquid-glass"] .app.dark .finora-release-notice{background:linear-gradient(150deg,#344943f5,#213039f2);border-color:#b2d4cf70;box-shadow:0 14px 42px #050d104f,inset 0 1px 1px #efffe31f}
+@keyframes finora-notice-in{from{opacity:0;transform:translateY(7px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes finora-notice-pop{from{transform:scale(.72)}to{transform:scale(1)}}
+@keyframes finora-notice-draw{to{stroke-dashoffset:0}}
+@media(prefers-reduced-motion:reduce){
+ .app .finora-release-notice,.app .release-notice-icon,.app .release-notice-icon svg{animation:none!important;stroke-dashoffset:0}
+}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){
+ .app .finora-release-notice-layer::before{-webkit-backdrop-filter:none;backdrop-filter:none}
+ html[data-finora-theme="liquid-glass"] .app .finora-release-notice{background:#f8fdf9}
+ html[data-finora-theme="liquid-glass"] .app.dark .finora-release-notice{background:#213039}
+}
 /* Native dialog keeps keyboard focus inside; explicit close prevents losing a form on accidental tap. */
 .app dialog.finora-dialog{position:fixed;inset:0;margin:auto;width:min(520px,calc(100vw - 32px));max-width:none;max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);padding:24px;color:var(--text);overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;scroll-padding-block:16px 76px;border:1px solid var(--line);border-radius:24px}
 .app dialog.finora-dialog:not([open]){display:none}
@@ -133,7 +159,7 @@
  .app .wallet-mobile .wallet-bottom>div>small:last-child{grid-row:3;grid-column:1;overflow-wrap:anywhere}
  .app .wallet-mobile .wallet-bottom>img{grid-row:3;grid-column:2;align-self:end;justify-self:end}
  .app .wallet-mobile .actions button{min-width:36px;min-height:40px}
- .app .finora-release-notice{inset:auto 12px calc(91px + env(safe-area-inset-bottom)) 12px;width:auto;max-width:none}
+ .app .finora-release-notice-layer{padding-top:calc(16px + env(safe-area-inset-top));padding-bottom:calc(16px + env(safe-area-inset-bottom) + min(18vh,130px));padding-bottom:calc(16px + env(safe-area-inset-bottom) + min(18dvh,130px))}
  .app dialog.finora-dialog{
   inset:calc(8px + env(safe-area-inset-top)) 0 calc(8px + env(safe-area-inset-bottom));margin:auto;
   width:min(440px,calc(100% - 28px));height:fit-content;
