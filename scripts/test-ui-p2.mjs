@@ -34,6 +34,26 @@ async function nav(page,width,label){
 async function screenshot(page,name){await page.screenshot({path:'ui-p2-results/'+name+'.png',animations:'disabled'})}
 try{
  await ready();browser=await chromium.launch({headless:true});await mkdir('ui-p2-results',{recursive:true});
+ // The public landing ribbon must move left on mobile and desktop, but stay
+ // paused offscreen and offer a static, scrollable list for reduced motion.
+ for(const [width,height] of [[390,844],[1366,900]]){
+  const landingContext=await browser.newContext({viewport:{width,height},serviceWorkers:'block',reducedMotion:'no-preference',isMobile:width<=760,hasTouch:width<=760,deviceScaleFactor:1});
+  const landing=await landingContext.newPage();
+  await landing.goto(base+'/',{waitUntil:'domcontentloaded'});
+  const ribbon=landing.locator('.fl-ribbon');
+  await ribbon.scrollIntoViewIfNeeded();
+  await landing.waitForFunction(()=>{const run=document.querySelector('.fl-ribbon .fl-run');return run&&getComputedStyle(run).animationPlayState==='running'&&getComputedStyle(run).animationName==='fl-travel'},null,{timeout:10000});
+  const before=await ribbon.locator('.fl-run').first().evaluate(el=>new DOMMatrixReadOnly(getComputedStyle(el).transform).m41);
+  await landing.waitForFunction(x=>new DOMMatrixReadOnly(getComputedStyle(document.querySelector('.fl-ribbon .fl-run')).transform).m41<x-1,before,{timeout:5000});
+  const copies=await ribbon.locator('.fl-run').evaluateAll(nodes=>nodes.map(el=>({width:el.getBoundingClientRect().width,display:getComputedStyle(el).display})));
+  assert(copies.length===2&&copies.every(x=>x.display!=='none')&&Math.abs(copies[0].width-copies[1].width)<1,'Two equally wide ribbons must remain visible for a seamless loop');
+  await landing.evaluate(()=>window.scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'}));
+  await landing.waitForFunction(()=>getComputedStyle(document.querySelector('.fl-ribbon .fl-run')).animationPlayState==='paused',null,{timeout:10000});
+  await landing.emulateMedia({reducedMotion:'reduce'});
+  const staticRibbon=await ribbon.evaluate(el=>({overflow:getComputedStyle(el).overflowX,animation:getComputedStyle(el.querySelector('.fl-run')).animationName,duplicate:getComputedStyle(el.querySelector('.fl-run[aria-hidden=true]')).display}));
+  assert.deepEqual(staticRibbon,{overflow:'auto',animation:'none',duplicate:'none'});
+  await landingContext.close();console.log('Landing ribbon animation, visibility pause, reduced motion:',width,'PASS');
+ }
  for(const [width,height] of [[390,844],[768,1024],[1024,768],[1440,900]]){
   const {context,page}=await contextFor(width,height,fixture,width===768?'liquid-glass':'classic',width===1024);
   if(width===390){
