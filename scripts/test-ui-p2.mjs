@@ -166,7 +166,14 @@ try{
   await nav(page,390,'Rekening');
   assert.equal(await page.locator('.account-total-amount').innerText(),'Rp600.000');
   await page.getByRole('button',{name:'Buka semua',exact:true}).click();
-  assert.deepEqual(await page.locator('.wallet-card h2').allInnerTexts(),['Rp525.000','Rp75.000']);
+  const balances=page.locator('.wallet-card h2');
+  assert.deepEqual(await balances.allTextContents(),['Rp525.000','Rp75.000']);
+  // Expanded wallet cards may defer offscreen rendering; scroll each into view
+  // and verify the painted text as well as the underlying balance.
+  for(const [index,amount] of ['Rp525.000','Rp75.000'].entries()){
+   await balances.nth(index).scrollIntoViewIfNeeded();
+   await page.waitForFunction(({index,amount})=>document.querySelectorAll('.wallet-card h2')[index]?.innerText===amount,{index,amount},{timeout:10000});
+  }
   await noOverflow(page,theme+' new balance');
   await page.reload();await page.locator('.home-balance-value').waitFor({timeout:30000});
   assert.equal(await page.locator('.home-balance-value').innerText(),'Rp600.000');
