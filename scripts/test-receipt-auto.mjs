@@ -114,3 +114,26 @@ assert.equal(conflict.itemSumConflict,true);assert.equal(automaticReceipt(confli
 const incomplete=parseReceipt(cafeText.replace('BUTTERSCOTCH\n1x Rp 23.000,00 Rp 23.000,00\n',''));
 assert.equal(incomplete.itemCountUncertain,true);assert.equal(automaticReceipt(incomplete,99,'2027-01-01'),false);
 console.log('Multi-line cafe receipt, amount verification and incomplete receipt guards passed.');
+
+
+// Verified non-streaming Qwen response structure: do not return hidden reasoning,
+// truncated completions, refusals, or the cumulative streaming fragments.
+const {RECEIPT_VISION_MODEL,RECEIPT_VISION_TIMEOUT,receiptVisionInput,receiptVisionText}=await import('../lib/receipt-vision.ts');
+assert.equal(RECEIPT_VISION_MODEL,'@cf/qwen/qwen3.8-27b');
+assert.equal(RECEIPT_VISION_TIMEOUT,18000);
+const visionInput=receiptVisionInput('data:image/jpeg;base64,dummy');
+assert.equal(visionInput.stream,false);assert.equal(visionInput.store,false);assert.equal(visionInput.chat_template_kwargs.enable_thinking,false);
+assert.equal(visionInput.messages[0].content[0].image_url.url,'data:image/jpeg;base64,dummy');
+const visionTranscript=cafeText.replace(/^LOGO\nKAFE UJI\nJL CONTOH\nTanggal: /,'KAFE UJI\n').replace(/Nomor Pesanan: UJI\nKasir: TEST\n/,'');
+const visionResult={choices:[{finish_reason:'stop',message:{content:visionTranscript,reasoning:'Private metadata — do not expose'}}]};
+assert.equal(receiptVisionText(visionResult),visionTranscript);
+assert.equal(receiptVisionText({choices:[{finish_reason:'length',message:{content:visionTranscript}}]}),undefined);
+assert.equal(receiptVisionText({choices:[{finish_reason:'stop',message:{content:null}}]}),undefined);
+assert.equal(receiptVisionText({answer:visionTranscript}),undefined);
+assert.equal(receiptVisionText({choices:[{finish_reason:'stop',message:{content:'x'.repeat(12001)}}]}),undefined);
+const verifiedVision=parseReceipt(receiptVisionText(visionResult));
+assert.equal(verifiedVision.amount,107500);assert.equal(verifiedVision.pricedItems.length,6);
+assert.equal(verifiedVision.itemSumVerified,true);assert.equal(verifiedVision.payment,'QRIS');
+assert.equal(verifiedVision.date,'2027-01-01');assert.equal(verifiedVision.time,'19:32:00');
+assert.equal(receiptAccounts(verifiedVision,accounts).ready,false);
+console.log('Verified Qwen response shape, privacy, complete receipt and safe fallback checks passed.');
