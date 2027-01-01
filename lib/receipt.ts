@@ -10,6 +10,11 @@ export function receiptAmount(raw:string):number|undefined{
  else return;
  const v=Number(n);return Number.isSafeInteger(v)&&v>0&&v<=1e12?v:undefined;
 }
+// Keep an unedited correction field tied to the printed total. A deliberate
+// blank or invalid edit must not fall back to the original amount.
+export function receiptCorrection(printedTotal:number|undefined,override:string|null){
+ return {value:override??(printedTotal===undefined?'':printedTotal.toLocaleString('id-ID')),amount:override===null?printedTotal:receiptAmount(override)};
+}
 export function parseReceipt(text:string){
  text=text.normalize("NFKC").replace(/\u00a0/g," ").replace(/[：＝]/g,":");
  const lines=text.split(/\r?\n/).map(x=>x.trim().replace(/^[>|@*]+\s*/,'')).filter(Boolean);

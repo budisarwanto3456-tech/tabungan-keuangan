@@ -123,15 +123,28 @@ try{
   await page.route('**/api/workspace',async route=>{if(route.request().method()!=='PUT')return route.fallback();writes++;await route.fulfill({json:{revision:2,notificationCount:0}})});
   await nav(page,390,'Scan');
   const scanner=page.locator('.scanner-card');
-  await scanner.locator('input[type=checkbox]').check();
+  const aiButton=scanner.getByRole('button',{name:'Scan AI Vision',exact:true});
+  assert.equal(await scanner.locator('input[type=checkbox]').count(),0);
+  assert.equal(await aiButton.getAttribute('aria-pressed'),'false');
+  await aiButton.click();assert.equal(await aiButton.getAttribute('aria-pressed'),'true');
+  await aiButton.click();assert.equal(await aiButton.getAttribute('aria-pressed'),'false');
+  await aiButton.click();assert.equal(await aiButton.getAttribute('aria-pressed'),'true');
   const png=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=320;c.height=320;const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,320,320);ctx.fillStyle='black';ctx.fillText('QA receipt',20,30);return c.toDataURL('image/png').split(',')[1]});
   await scanner.locator('input[type=file]').last().setInputFiles({name:'dummy.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
   await scanner.getByText('Hasil pembacaan AI',{exact:true}).waitFor({timeout:20000});
   assert.equal(payload.consent,true);assert.ok(payload.image.startsWith('data:image/jpeg;base64,'));
+  const amountInput=scanner.getByLabel('Koreksi nominal total (Rp)',{exact:true});
+  assert.equal(await amountInput.inputValue(),'25.000');
+  await amountInput.fill('');
+  assert.equal(await amountInput.inputValue(),'');
+  assert.ok(await scanner.getByText('Perlu diisi',{exact:true}).isVisible());
+  assert.equal(await scanner.getByRole('button',{name:'Data sudah benar · Catat transaksi'}).count(),0);
+  await amountInput.fill('26.000');
+  assert.ok(await scanner.getByText('Rp26.000',{exact:true}).isVisible());
   assert.equal(writes,0);await scanner.locator('select').selectOption('bri');assert.equal(writes,0);
   const pending=page.waitForRequest(r=>r.method()==='PUT'&&new URL(r.url()).pathname==='/api/workspace');
   await scanner.getByRole('button',{name:'Data sudah benar · Catat transaksi'}).click();
-  const tx=(await pending).postDataJSON().data.tx;assert.equal(tx.length,1);assert.equal(tx[0].amount,25000);assert.equal(tx[0].account,'bri');
+  const tx=(await pending).postDataJSON().data.tx;assert.equal(tx.length,1);assert.equal(tx[0].amount,26000);assert.equal(tx[0].account,'bri');
   await context.close();console.log('AI receipt requires explicit confirmation and posts one correct transaction PASS');
  }
  // Confirmed transaction feedback: actual React UI and mocked PUT, no production data.
