@@ -36,4 +36,5 @@ CREATE TABLE IF NOT EXISTS finora_family_entries (
 );
 CREATE INDEX IF NOT EXISTS finora_family_entries_goal ON finora_family_entries(family_id,goal_id);
 CREATE INDEX IF NOT EXISTS finora_family_entries_recent ON finora_family_entries(family_id,created_at DESC,id DESC);
+CREATE INDEX IF NOT EXISTS finora_family_entries_actor ON finora_family_entries(family_id,actor_id) WHERE amount>0;
 COMMIT;

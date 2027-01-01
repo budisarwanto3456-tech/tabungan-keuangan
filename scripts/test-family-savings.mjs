@@ -50,7 +50,7 @@ test('dummy PostgreSQL family lifecycle and isolation',{skip:!process.env.FINORA
   const deposit={action:'deposit',familyId,goalId,amount:300000,requestId:randomUUID(),note:'Setoran ibu'};
   await Promise.all([run(member,deposit),run(member,deposit)]);
   await denied(run(member,{...deposit,amount:400000}),409);
-  const snapshot=await run(owner);assert.equal(snapshot.goals[0].amount,300000);assert.equal(snapshot.entries.length,1);assert.equal(snapshot.entries[0].actorName,'Ibu');
+  const snapshot=await run(owner);assert.equal(snapshot.goals[0].amount,300000);assert.equal(snapshot.entries.length,1);assert.equal(snapshot.entries[0].actorName,'Ibu');assert.equal(snapshot.members.find(m=>m.id===member.id).contribution,300000);
   assert(!JSON.stringify(snapshot).includes('@example.invalid'));
   assert.equal((await run(outsider)).goals.length,0);
   await denied(run(member,{action:'withdraw',familyId,goalId,amount:1,requestId:randomUUID()}),403);

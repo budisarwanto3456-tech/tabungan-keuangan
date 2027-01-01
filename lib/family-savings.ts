@@ -25,17 +25,17 @@ export function inviteHash(code:unknown){
 function newInvite(){const raw=randomBytes(12).toString('hex').toUpperCase();return raw.match(/.{1,6}/g)!.join('-')}
 export type FamilySnapshot={
  family:null|{id:string;name:string;owner:boolean;inviteExpiresAt:string};
- members:{id:string;name:string;owner:boolean}[];
+ members:{id:string;name:string;owner:boolean;contribution:number}[];
  goals:{id:string;name:string;target:number;amount:number}[];
  entries:{id:string;goalId:string;goalName:string;actorName:string;amount:number;note:string;createdAt:string}[];
 };
 export async function familySnapshot(q:Query,user:FamilyUser):Promise<FamilySnapshot>{
  const [f]=await q('SELECT f.id,f.name,f.owner_id,f.invite_expires_at FROM finora_family_members m JOIN finora_families f ON f.id=m.family_id WHERE m.user_id=$1',[user.id]);
  if(!f)return {family:null,members:[],goals:[],entries:[]};
- const members=await q("SELECT m.user_id AS id,coalesce(u.display_name,'Anggota '||left(u.id::text,6)) AS name,(m.user_id=$2) AS owner FROM finora_family_members m JOIN finora_users u ON u.id=m.user_id WHERE m.family_id=$1 ORDER BY owner DESC,m.joined_at,m.user_id",[f.id,f.owner_id]);
+ const members=await q("SELECT m.user_id AS id,coalesce(u.display_name,'Anggota '||left(u.id::text,6)) AS name,(m.user_id=$2) AS owner,coalesce((SELECT sum(e.amount) FROM finora_family_entries e WHERE e.family_id=m.family_id AND e.actor_id=m.user_id AND e.amount>0),0) AS contribution FROM finora_family_members m JOIN finora_users u ON u.id=m.user_id WHERE m.family_id=$1 ORDER BY owner DESC,m.joined_at,m.user_id",[f.id,f.owner_id]);
  const goals=await q('SELECT g.id,g.name,g.target,coalesce(sum(e.amount),0) AS amount FROM finora_family_goals g LEFT JOIN finora_family_entries e ON e.family_id=g.family_id AND e.goal_id=g.id WHERE g.family_id=$1 GROUP BY g.id ORDER BY g.created_at,g.id',[f.id]);
  const entries=await q('SELECT e.id,e.goal_id AS "goalId",g.name AS "goalName",e.actor_name AS "actorName",e.amount,e.note,e.created_at AS "createdAt" FROM finora_family_entries e JOIN finora_family_goals g ON g.family_id=e.family_id AND g.id=e.goal_id WHERE e.family_id=$1 ORDER BY e.created_at DESC,e.id DESC LIMIT 100',[f.id]);
- return {family:{id:f.id,name:f.name,owner:f.owner_id===user.id,inviteExpiresAt:f.invite_expires_at},members,goals:goals.map(g=>({...g,target:Number(g.target),amount:Number(g.amount)})),entries:entries.map(e=>({...e,amount:Number(e.amount)}))};
+ return {family:{id:f.id,name:f.name,owner:f.owner_id===user.id,inviteExpiresAt:f.invite_expires_at},members:members.map(m=>({...m,contribution:Number(m.contribution)})),goals:goals.map(g=>({...g,target:Number(g.target),amount:Number(g.amount)})),entries:entries.map(e=>({...e,amount:Number(e.amount)}))};
 }
 // Caller starts a transaction. The family row serializes all membership and ledger mutations.
 export async function mutateFamily(q:Query,user:FamilyUser,body:any):Promise<{code?:string}>{
