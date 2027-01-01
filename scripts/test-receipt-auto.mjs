@@ -100,3 +100,17 @@ assert.equal(parseReceipt('TOKO UJI\n24.12.26 WAKTU 16 21 35\nTOTAL 12.300').tim
 assert.equal(parseReceipt('TOKO UJI\n24.12.26 18:25\nTOTAL 12.300').time,'18:25:00');
 assert.equal(parseReceipt('TOKO UJI\nTOTAL Rp12.300\nTOTAL DIBAYAR Rp15.000').amount,undefined);
 console.log('OCR precision edge case checks passed.');
+
+const cafeText='LOGO\nKAFE UJI\nJL CONTOH\nTanggal: 01/01/2027 19:32\nNomor Pesanan: UJI\nKasir: TEST\nICE LATTE\n12OZ\n1x Rp 23.000,00 Rp 23.000,00\nBUTTERSCOTCH\n1x Rp 23.000,00 Rp 23.000,00\nCIRENG (ISI 5)\n1x Rp 10.000,00 Rp 10.000,00\nHAZELNUT\n12OZ\n1x Rp 18.500,00 Rp 18.500,00\nICE CHOCOLATE\n12OZ\n1x Rp 18.500,00 Rp 18.500,00\nMIE PEDAS\nLV.1 = 10 CABE\n1x Rp 14.500,00 Rp 14.500,00\nTotal Items 6\nTotal Rp 107.500,00\nPembayaran\nQris Rp 107.500,00\nKembalian Rp 0,00';
+const cafe=parseReceipt(cafeText);
+assert.equal(cafe.name,'KAFE UJI');assert.equal(cafe.amount,107500);assert.equal(cafe.date,'2027-01-01');assert.equal(cafe.time,'19:32:00');
+assert.equal(cafe.payment,'QRIS');assert.equal(cafe.category,'Makanan & Minuman');assert.equal(cafe.pricedItems.length,6);
+assert.equal(cafe.itemSumVerified,true);assert.equal(cafe.itemSumConflict,false);
+assert.equal(cafe.pricedItems.reduce((sum,item)=>sum+item.amount,0),107500);
+assert.ok(cafe.detail.includes('Rp23.000'));
+assert.equal(receiptAccounts(cafe,accounts).ready,false);
+const conflict=parseReceipt(cafeText.replaceAll('107.500','107.600'));
+assert.equal(conflict.itemSumConflict,true);assert.equal(automaticReceipt(conflict,99,'2027-01-01'),false);
+const incomplete=parseReceipt(cafeText.replace('BUTTERSCOTCH\n1x Rp 23.000,00 Rp 23.000,00\n',''));
+assert.equal(incomplete.itemCountUncertain,true);assert.equal(automaticReceipt(incomplete,99,'2027-01-01'),false);
+console.log('Multi-line cafe receipt, amount verification and incomplete receipt guards passed.');
