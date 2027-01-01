@@ -17,7 +17,7 @@ async function contextFor(width,height,data,theme='classic',dark=false){
  await context.addInitScript(({theme,dark})=>{localStorage.setItem('finora-onboarded-v1','1');localStorage.setItem('finora-theme-v1',theme);localStorage.setItem('finora-dark',String(dark))},{theme,dark});
  await context.route('**/api/**',async route=>{
   const path=new URL(route.request().url()).pathname;
-  const replies={'/api/auth':{configured:true,user,emailOtpReady:true},'/api/workspace':{data,revision:1},'/api/account':{...user,createdAt:'2026-12-01T00:00:00Z',activeSessions:1,emailVerified:true,needsPassword:false},'/api/auth-methods':{passkey:false,google:false,github:false,passkeys:[],identities:[]},'/api/notifications':{userId:user.id,configured:true,enabled:false,preferences:{},items:[],devices:0},'/api/ai':{configured:false}};
+  const replies={'/api/auth':{configured:true,user,emailOtpReady:true},'/api/workspace':{data,revision:1},'/api/family':{family:null,members:[],goals:[],entries:[]},'/api/account':{...user,createdAt:'2026-12-01T00:00:00Z',activeSessions:1,emailVerified:true,needsPassword:false},'/api/auth-methods':{passkey:false,google:false,github:false,passkeys:[],identities:[]},'/api/notifications':{userId:user.id,configured:true,enabled:false,preferences:{},items:[],devices:0},'/api/ai':{configured:false}};
   await route.fulfill({json:replies[path]||{ok:true}});
  });
  const page=await context.newPage();
@@ -267,6 +267,48 @@ try{
   else{await notice.getByRole('button',{name:'Tutup pemberitahuan'}).click();await notice.waitFor({state:'detached'});}
   await context.close();console.log('Transaction confirmation after server ACK, '+theme+' PASS');
  }
+ // Family flow in the actual UI with dummy API responses. SQL atomicity is tested separately.
+ for(const [width,height] of [[390,844],[1366,900]]){
+  const starting={...empty,accounts:[{id:'family-bank',name:'Bank dummy keluarga',type:'Bank',initial:500000,color:'#fff'}]};
+  const {context,page}=await contextFor(width,height,starting);
+  let stored=structuredClone(starting),revision=1,goalAmount=0,contribution=0,entries=[],family=null;
+  const familyId='11111111-1111-4111-8111-111111111111',goalId='22222222-2222-4222-8222-222222222222',code='AAAAAA-BBBBBB-CCCCCC-DDDDDD';
+  let personalPut=0;
+  await page.route('**/api/workspace',async route=>{if(route.request().method()==='PUT')personalPut++;await route.fulfill({json:{data:stored,revision}})});
+  await page.route('**/api/family',async route=>{
+   let extra={};
+   if(route.request().method()==='POST'){
+    const b=route.request().postDataJSON();
+    if(b.action==='create'){family={id:familyId,name:b.name,owner:true,inviteExpiresAt:'2030-01-01'};extra={code};}
+    if(b.action==='deposit'||b.action==='withdraw'){
+     assert.equal(b.accountId,'family-bank');assert.equal(b.revision,revision);
+     const sign=b.action==='deposit'?1:-1;
+     goalAmount+=sign*b.amount;if(sign>0)contribution+=b.amount;
+     stored={...stored,tx:[...stored.tx,{id:'family:'+b.requestId,name:sign>0?'Setor keluarga · Pendidikan':'Tarik keluarga · Pendidikan',type:sign>0?'expense':'income',amount:b.amount,account:b.accountId,category:'Lainnya',date:new Date().toISOString().slice(0,10)}]};
+     entries.unshift({id:b.requestId,goalId,goalName:'Pendidikan',actorName:user.displayName,amount:sign*b.amount,note:'',createdAt:new Date().toISOString()});
+     extra={workspace:{data:stored,revision:++revision}};
+    }
+   }
+   await route.fulfill({json:{family,members:family?[{id:user.id,name:user.displayName,owner:true,contribution}]:[],goals:family?[{id:goalId,name:'Pendidikan',target:1000000,amount:goalAmount}]:[],entries,...extra}});
+  });
+  await nav(page,width,'Akun');await page.getByRole('button',{name:'Buat keluarga',exact:true}).click();
+  let dialog=page.getByRole('dialog',{name:'Buat keluarga'});await dialog.getByLabel('Nama keluarga').fill('Keluarga dummy');await dialog.getByRole('button',{name:'Buat keluarga',exact:true}).click();
+  await page.getByLabel('Kode keluarga',{exact:true}).waitFor();assert.equal(await page.getByLabel('Kode keluarga',{exact:true}).inputValue(),code);
+  await nav(page,width,width<=760?'Beranda':'Ringkasan');
+  if(width<=760)await page.locator('.quick-actions').getByRole('button',{name:'Tabungan',exact:true}).click();else await nav(page,width,'Tabungan');await page.getByRole('button',{name:'Tabungan keluarga',exact:true}).click();
+  await page.getByRole('button',{name:'Setor',exact:true}).click();
+  dialog=page.getByRole('dialog',{name:'Catat setoran'});await dialog.getByLabel('Rekening sumber').selectOption('family-bank');await dialog.getByLabel('Nominal (Rp)').fill('200000');await dialog.getByRole('button',{name:'Catat setoran',exact:true}).click();await dialog.waitFor({state:'detached'});
+  await page.getByText('Catat setoran berhasil.',{exact:true}).waitFor();await noOverflow(page,'Keluarga '+width);
+  await nav(page,width,'Rekening');await page.locator('.account-total-amount').waitFor();assert((await page.locator('.account-total-amount').innerText()).includes('300.000'));
+  await nav(page,width,width<=760?'Beranda':'Ringkasan');
+  if(width<=760)await page.locator('.quick-actions').getByRole('button',{name:'Tabungan',exact:true}).click();else await nav(page,width,'Tabungan');
+  if(await page.getByRole('button',{name:'Tabungan keluarga',exact:true}).getAttribute('aria-pressed')!=='true')await page.getByRole('button',{name:'Tabungan keluarga',exact:true}).click();
+  await page.getByRole('button',{name:'Tarik',exact:true}).click();dialog=page.getByRole('dialog',{name:'Catat penarikan'});
+  await dialog.getByLabel('Rekening penerima').selectOption('family-bank');await dialog.getByLabel('Nominal (Rp)').fill('50000');await dialog.getByRole('button',{name:'Catat penarikan',exact:true}).click();await dialog.waitFor({state:'detached'});
+  await nav(page,width,'Rekening');assert((await page.locator('.account-total-amount').innerText()).includes('350.000'));
+  assert.equal(personalPut,0,'Family API owns the atomic personal save; no duplicate workspace PUT');assert.equal(goalAmount,150000);
+  await context.close();console.log('Family savings linked account balance '+width+' PASS');
+ }
  // Actual Chromium service-worker integration, isolated from accounts.
  const pwaContext=await browser.newContext({serviceWorkers:'allow',reducedMotion:'reduce'});
  const pwa=await pwaContext.newPage();
@@ -286,4 +328,5 @@ try{
  await pwa.getByRole('heading',{name:'Koneksi terputus'}).waitFor();
  await pwaContext.close();console.log('P3 Chromium service-worker cache and offline fallback PASS');
 }finally{await browser?.close();server.kill('SIGTERM')}
+
 

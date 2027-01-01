@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {randomUUID} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import {ensureFamilySchema,FAMILY_SCHEMA_SQL,familySchemaReady} from '../lib/family-schema.ts';
+import {balances,validateWorkspace} from '../lib/financial.ts';
+import {inviteHash,mutateFamily,familySnapshot,FamilyError} from '../lib/family-savings.ts';
+
+test('code normalization and malformed input',()=>{
+ assert.equal(inviteHash('AAAAAA-BBBBBB-CCCCCC-DDDDDD'),inviteHash('aaaaaabbbbbbccccccdddddd'));
+ for(const value of [null,123,'short','x'.repeat(24)])assert.throws(()=>inviteHash(value),FamilyError);
+});
+
+test('dummy PostgreSQL family lifecycle and isolation',{skip:!process.env.FINORA_FAMILY_TEST_DATABASE},async()=>{
+ const require=createRequire(import.meta.url);
+ const {Pool}=require(process.env.FINORA_TEST_PG_MODULE||'pg');
+ const pool=new Pool({connectionString:process.env.FINORA_FAMILY_TEST_DATABASE});
+ const ids=Array.from({length:4},()=>randomUUID());
+ const [owner,member,outsider,otherMember]=ids.map((id,i)=>({id,displayName:['Ayah','Ibu','Luar','Anak'][i]}));
+ const run=async(user,body)=>{
+  const c=await pool.connect();
+  try{await c.query('BEGIN');const q=async(sql,params=[])=>(await c.query(sql,params)).rows;
+   const result=body?await mutateFamily(q,user,body):{};
+   const snapshot=await familySnapshot(q,user);await c.query('COMMIT');return {...snapshot,...result};
+  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
+ };
+ const denied=(promise,status)=>assert.rejects(promise,e=>e instanceof FamilyError&&e.status===status);
+ try{
+  // Only the isolated CI service, never a production database.
+  for(const file of ['001_finora.sql','003_account_profile.sql'])await pool.query(await readFile(new URL('../neon/'+file,import.meta.url),'utf8'));
+  const migration=await readFile(new URL('../neon/006_family_savings.sql',import.meta.url),'utf8');
+  assert.equal(FAMILY_SCHEMA_SQL,migration.slice(migration.indexOf('CREATE TABLE'),migration.lastIndexOf('COMMIT;')).trim());
+  const bootstrap=async()=>{const c=await pool.connect();try{await c.query('BEGIN');const q=async(sql,params=[])=>(await c.query(sql,params)).rows;await ensureFamilySchema(q);assert(await familySchemaReady(q));await c.query('COMMIT')}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}};
+  await Promise.all([bootstrap(),bootstrap()]);
+  await pool.query(migration); // verify the manual migration remains idempotent.
+  for(const u of [owner,member,outsider,otherMember]){
+   await pool.query('INSERT INTO finora_users(id,email,password_hash,display_name) VALUES($1,$2,$3,$4)',[u.id,u.id+'@example.invalid','dummy',u.displayName]);
+   await pool.query('INSERT INTO finora_workspaces(user_id) VALUES($1)',[u.id]);
+   const account={id:u.id+'-account',name:'Rekening '+u.displayName,initial:500000,type:'Bank',color:'#fff'};
+   await pool.query('INSERT INTO finora_accounts(user_id,record_id,position,payload) VALUES($1,$2,0,$3)',[u.id,account.id,JSON.stringify(account)]);
+  }
+  const initial=await run(owner,{action:'create',name:'Keluarga uji'});
+  assert.equal(initial.family.owner,true);assert(initial.code);const familyId=initial.family.id;
+  assert.equal((await run(outsider)).family,null);
+  await denied(run(member,{action:'join',code:'000000-000000-000000-000000'}),404);
+  const joined=await run(member,{action:'join',code:initial.code});
+  assert.equal(joined.family.owner,false);assert.equal(joined.members.length,2);assert(!joined.code);
+  await denied(run(member,{action:'create',name:'Duplikat'}),409);
+  await denied(run(member,{action:'join',code:initial.code}),409);
+  await denied(run(member,{action:'rotate',familyId}),403);
+  const rotated=await run(owner,{action:'rotate',familyId});
+  await denied(run(otherMember,{action:'join',code:initial.code}),404);
+  await run(otherMember,{action:'join',code:rotated.code});
+  const goalId=randomUUID();
+  const goal={action:'goal-create',familyId,name:'Dana pendidikan',target:1000000,requestId:goalId};
+  await denied(run(member,goal),403);await run(owner,goal);await run(owner,goal);
+  await denied(run(outsider,{action:'deposit',familyId,goalId,amount:100,requestId:randomUUID()}),403);
+  await denied(run(member,{action:'deposit',familyId:randomUUID(),goalId,amount:100,requestId:randomUUID()}),409);
+  await denied(run(member,{action:'deposit',familyId,goalId:randomUUID(),amount:100,requestId:randomUUID()}),404);
+  for(const amount of [0,-100,1.5,'100',1000000000001])await denied(run(member,{action:'deposit',familyId,goalId,amount,requestId:randomUUID()}),400);
+  const deposit={action:'deposit',familyId,goalId,amount:300000,requestId:randomUUID(),note:'Setoran ibu',accountId:member.id+'-account',revision:0};
+  await denied(run(member,{...deposit,accountId:owner.id+'-account'}),400);
+  await denied(run(member,{...deposit,amount:600000}),409);
+  await denied(run(member,{...deposit,revision:5}),409);
+  const [depositResult,duplicateResult]=await Promise.all([run(member,deposit),run(member,deposit)]);
+  assert.equal(depositResult.workspace.revision,1);assert.equal(duplicateResult.workspace.revision,1);
+  const ledger=depositResult.workspace.data;
+  assert.equal(balances(ledger).get(member.id+'-account'),200000);
+  assert.equal(ledger.tx.length,1);
+  assert(validateWorkspace({...ledger,tx:[]},ledger));
+  assert(validateWorkspace({...ledger,tx:ledger.tx.map(t=>({...t,amount:1}))},ledger));
+  assert(validateWorkspace({...ledger,tx:[...ledger.tx,{...ledger.tx[0],id:'family:'+randomUUID()}]},ledger));
+  await denied(run(member,{...deposit,amount:400000}),409);
+  const snapshot=await run(owner);assert.equal(snapshot.goals[0].amount,300000);assert.equal(snapshot.entries.length,1);assert.equal(snapshot.entries[0].actorName,'Ibu');assert.equal(snapshot.members.find(m=>m.id===member.id).contribution,300000);
+  assert(!JSON.stringify(snapshot).includes('@example.invalid'));
+  assert.equal((await run(outsider)).goals.length,0);
+  await denied(run(member,{action:'withdraw',familyId,goalId,amount:1,requestId:randomUUID()}),403);
+  const withdrawal=()=>run(owner,{action:'withdraw',familyId,goalId,amount:200000,requestId:randomUUID(),accountId:owner.id+'-account',revision:0});
+  const results=await Promise.allSettled([withdrawal(),withdrawal()]);
+  assert.equal(results.filter(r=>r.status==='fulfilled').length,1);const withdrawn=results.find(r=>r.status==='fulfilled').value.workspace;assert.equal(balances(withdrawn.data).get(owner.id+'-account'),700000);
+  assert.equal((await run(owner)).goals[0].amount,100000);
+  await run(owner,{action:'remove',familyId,memberId:member.id});
+  assert.equal((await run(member)).family,null);
+  await denied(run(member,{...deposit,requestId:randomUUID()}),403);
+  await denied(run(member,{action:'join',code:rotated.code}),404);
+  assert.equal((await run(owner)).entries.length,2);
+  await run(otherMember,{action:'leave',familyId});
+  assert.equal((await run(otherMember)).family,null);
+  await denied(run(owner,{action:'leave',familyId}),403);
+  const personal=await pool.query('SELECT count(*)::int AS n FROM finora_transactions');
+  assert.equal(personal.rows[0].n,2);
+ }finally{await pool.end()}
+});
