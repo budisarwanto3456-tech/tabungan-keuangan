@@ -1,4 +1,4 @@
-// Deterministic receipt parsing. Raw image and OCR text stay on device.
+// Deterministic receipt parsing for local OCR and explicitly approved AI transcription.
 export function receiptAmount(raw:string):number|undefined{
  const cleaned=raw.trim().replace(/^rp\.?\s*/i,'');
  if(/\s/.test(cleaned)&&!/^\d{1,3}(?:[ \t]+\d{3})+(?:[.,]00)?$/.test(cleaned))return;
@@ -77,28 +77,45 @@ export function parseReceipt(text:string){
  const cash=!card&&/^bayar\s+(?:rp\s*)?[1-9][\d.,]*(?:\s|$)/im.test(text)&&/^bayar\s+cc\s+0\b/im.test(text);
  const payment=withdrawal?'Tarik tunai':qrPayment?'QRIS':digital?(source?'Bank/e-wallet pengirim: '+source:undefined):card?'Non-tunai (CC)':cash?'Tunai':undefined;
  // Names and items must come from the recognized text, never from guesses.
- const metadata=/^(?:order summary\b|ordered items\b|payment method\b|table number\b|outlet location\b|jl\.?\s|jalan\b|alamat\b|telp\b|telepon\b|no\.?\s|npwp\b|kasir\b|cashier\b|customer\b|pelanggan\b|umum\b|member\b|tanggal\b|date\b|jam\b|struk\b|nota\b|invoice\b|receipt\b|terima kasih\b|transaksi\b|total\b|sub\s*total\b|bayar\b|cash\b|tunai\b|kembali\b|diskon\b|disc\b|poin\b|ppn\b|pajak\b|tax\b|qr\b|qris\b|barang\b|item\b|qty\b|harga\b|jumlah\b)/i;
+ const metadata=/^(?:order summary\b|ordered items\b|payment method\b|table number\b|outlet location\b|jl\.?\s|jalan\b|alamat\b|telp\b|telepon\b|no\.?\s|nomor\b|antrian\b|meja\b|tipe penjualan\b|pengguna\b|npwp\b|kasir\b|cashier\b|customer\b|pelanggan\b|umum\b|member\b|tanggal\b|date\b|jam\b|struk\b|nota\b|invoice\b|receipt\b|terima kasih\b|transaksi\b|total\b|sub\s*total\b|bayar\b|cash\b|tunai\b|kembali\b|diskon\b|disc\b|poin\b|ppn\b|pajak\b|tax\b|qr\b|qris\b|barang\b|item\b|qty\b|harga\b|jumlah\b)/i;
  const tidy=(t:string)=>t.replace(/\s+/g,' ').trim();
  const merchantIndex=digital?-1:lines.slice(0,8).findIndex(l=>!metadata.test(l)&&/^[\p{L}][\p{L}\d &.'’()/-]{3,79}$/u.test(l)&&!/^\p{L}{0,3}\d+$/u.test(l));
  const outletIndex=lines.findIndex(l=>/\b(?:outlet\s*location|lokasi\s*outlet)\b/i.test(l));
  const outlet=outletIndex>=0?(lines[outletIndex].replace(/^.*?\b(?:outlet\s*location|lokasi\s*outlet)\s*[:=]?\s*/i,'')||lines[outletIndex+1]):undefined;
  const qrMerchant=qrPayment?lines.find(l=>/TOSERBA|SWAL\s*AYAN|SUPERMARKET|MINIMARKET/i.test(l)):undefined;
- const merchant=outlet?tidy(outlet):qrMerchant?tidy(qrMerchant):merchantIndex>=0?tidy(lines[merchantIndex]):undefined;
+ const namedMerchant=!digital?lines.slice(0,8).find(l=>!metadata.test(l)&&/^[\p{L}][\p{L}\d &.'’()/-]{3,79}$/u.test(l)&&/\b(?:cafe|kafe|coffee|resto|restoran|warung|toko|swalayan|minimarket|apotek)\b/i.test(l)):undefined;
+ const merchant=outlet?tidy(outlet):qrMerchant?tidy(qrMerchant):namedMerchant?tidy(namedMerchant):merchantIndex>=0?tidy(lines[merchantIndex]):undefined;
  const items:string[]=[];
+ const pricedItems:{name:string;amount:number}[]=[];
  if(!digital){
   const stop=lines.findIndex(l=>/^(?:sub\s*total|grand\s*total|total(?:\s|$)|poin anda|jumlah bayar|bayar(?:\s|$))/i.test(l));
   const ordered=lines.findIndex(l=>/^ordered items$/i.test(l));
   const body=lines.slice(ordered>=0?ordered+1:merchantIndex+1,stop<0?lines.length:stop);
+  // Explicit quantity rows can have two identical price columns and a
+  // separate item/size/modifier above them. Use only the line-total column.
+  const quantity=/^\d+(?:[.,]\d+)?\s*(?:pcs|pc|kg|unit|bks|btg|pak|buah)?\s*[x×*]\s*(?:rp\.?\s*)?\d/i;
+  const modifier=/^(?:\d+\s*(?:oz|ml|gr|g|l|kg)\b|(?:lv|level|size|ukuran|varian)\b)/i;
+  const nameLine=(l:string)=>!metadata.test(l)&&!modifier.test(l)&&/^\p{L}/u.test(l)&&/\p{L}{2}/u.test(l)&&!/[:=]/.test(l)&&!/\b\d{1,2}[/:.-]\d{1,2}[/:.-]\d{2,4}\b/.test(l);
   for(let i=0;i<body.length;i++){
    const l=body[i],next=body[i+1]||'';
-   if(metadata.test(l)||/^rp\.?\s*\d/i.test(l)||! /^(?:\d+\s*x\s+)?\p{L}/iu.test(l)||!/\p{L}{2}/u.test(l)||/\b\d{1,2}[/:.-]\d{1,2}[/:.-]\d{2,4}\b/.test(l))continue;
-   const separate=/^\s*\d+(?:[.,]\d+)?\s*(?:pcs|pc|x|kg|unit|bks|btg|pak|buah|\*)\s*(?:x\s*)?\d/i.test(next)||(/^\d+\s*x\s+\p{L}/iu.test(l)&&/^rp\.?\s*\d[\d.,]*$/i.test(next));
-   const priced=l.match(/^(.+?\p{L}[^\s]*.*?)\s+(?:rp\.?\s*)?\d{1,3}(?:[.,]\d{3})+(?:[.,]00)?\s*$/iu);
+   if(quantity.test(l)){
+    let j=i-1;while(j>=0&&modifier.test(body[j]))j--;
+    if(j>=0&&nameLine(body[j])){
+     const prices=[...l.matchAll(/(?:^|\s)(?:rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+(?:[.,]00)?|\d{3,})(?=\s|$)/gi)].map(m=>receiptAmount(m[1]));
+     const n=prices.at(-1),name=tidy(body.slice(j,i).join(' ')).slice(0,100);
+     if(n&&prices.every(Boolean)&&name){if(!items.includes(name))items.push(name);pricedItems.push({name,amount:n})}
+    }
+    continue;
+   }
+   if(metadata.test(l)||modifier.test(l)||/^rp\.?\s*\d/i.test(l)||! /^(?:\d+\s*x\s+)?\p{L}/iu.test(l)||!/\p{L}{2}/u.test(l)||/\b\d{1,2}[/:.-]\d{1,2}[/:.-]\d{2,4}\b/.test(l))continue;
+   const separate=/^\d+\s*x\s+\p{L}/iu.test(l)&&/^rp\.?\s*\d[\d.,]*$/i.test(next);
+   const priced=l.match(/^(.+?\p{L}[^\s]*.*?)\s+(?:rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+(?:[.,]00)?)\s*$/iu);
    if(!separate&&!priced)continue;
-   const name=tidy(separate?l:priced![1]).slice(0,100);
+   const name=tidy(separate?l:priced![1]).slice(0,100),n=receiptAmount(separate?next:priced![2]);
    if(name&&!items.includes(name))items.push(name);
+   if(n)pricedItems.push({name,amount:n});
    if(separate)i++;
-   if(items.length===12)break;
+   if(items.length>=24)break;
   }
  }
  const content=[merchant,...items].filter(Boolean).join(' ');
@@ -108,8 +125,14 @@ export function parseReceipt(text:string){
  const recipient=recipientIndex>=0?lines.slice(recipientIndex,recipientIndex+4).find(l=>/^[\p{L}][\p{L} .&'-]{4,79}$/u.test(l)&&!institution(l)&&!metadata.test(l)&&!/^\p{L}{1,3}$/u.test(l)):undefined;
  const name=withdrawal?'Tarik tunai'+(source?' '+source:''):digital?'Bukti transfer'+(source?' '+source:'')+(destination?' ke '+destination:''):merchant||'Belanja struk';
  const location=lines.find(l=>/^lokasi\s*:/i.test(l))?.replace(/^lokasi\s*:\s*/i,'');
- const detail=(withdrawal?(location?'ATM '+tidy(location):'Tarik tunai ATM'):digital?(recipient?'Tujuan: '+tidy(recipient):''):items.join(' · ')).slice(0,500);
- return {name,detail,items,amount,date,time,dateUncertain,timeUncertain,type,digital,withdrawal,source,destination,payment,recognized:!!(withdrawal||digital||merchant||outlet||qrPayment),blocked:/\b(?:transaksi gagal|transaksi tertunda|transfer gagal|belum berhasil|belum dibayar|unpaid|payment failed|pending)\b/i.test(text),category};
+ const explicitCount=lines.map(l=>l.match(/^total\s*(?:items?|barang)\s*[:=]?\s*(\d+)\s*$/i)?.[1]).find(Boolean);
+ const itemSum=pricedItems.reduce((sum,item)=>sum+item.amount,0);
+ const completeItems=pricedItems.length>0&&Number(explicitCount)===pricedItems.length;
+ const itemSumVerified=completeItems&&amount===itemSum;
+ const itemCountUncertain=!!explicitCount&&!completeItems;
+ const itemSumConflict=completeItems&&!!amount&&amount!==itemSum&&!/\b(?:diskon|discount|pajak|tax|ppn|pb1|rounding|service|biaya|fee)\b/i.test(text);
+ const detail=(withdrawal?(location?'ATM '+tidy(location):'Tarik tunai ATM'):digital?(recipient?'Tujuan: '+tidy(recipient):''):(itemSumVerified?pricedItems.map(i=>i.name+' (Rp'+i.amount.toLocaleString('id-ID')+')'):items).join(' · ')).slice(0,500);
+ return {name,detail,items,pricedItems,itemSumVerified,itemSumConflict,itemCountUncertain,amount,date,time,dateUncertain,timeUncertain,type,digital,withdrawal,source,destination,payment,recognized:!!(withdrawal||digital||merchant||outlet||qrPayment),blocked:/\b(?:transaksi gagal|transaksi tertunda|transfer gagal|belum berhasil|belum dibayar|unpaid|payment failed|pending)\b/i.test(text),category};
 }
 
 // Missing dates/times fall back to scan date/time, but conflicting dates are never guessed.
@@ -123,7 +146,7 @@ export function reviewableReceipt(draft:ReceiptDraft,today:string):boolean{
  return !draft.blocked&&!draft.dateUncertain&&!draft.timeUncertain&&draft.recognized&&Number.isSafeInteger(draft.amount)&&draft.amount!>0&&draft.amount!<=1e12&&!!draft.date&&draft.date<=today;
 }
 export function automaticReceipt(draft:ReceiptDraft,confidence:number,today:string):boolean{
- return reviewableReceipt(draft,today)&&Number.isFinite(confidence)&&confidence>=70;
+ return reviewableReceipt(draft,today)&&!draft.itemSumConflict&&!draft.itemCountUncertain&&Number.isFinite(confidence)&&confidence>=70;
 }
 export function receiptExpense(draft:ResolvedReceipt,account:string,id:string,existing:ReadonlyArray<{name:string;type:string;amount:number;date:string;account:string;to?:string;time?:string}>,to?:string){
  if(draft.blocked||draft.dateUncertain||draft.timeUncertain||!account||!id||!draft.amount||!draft.date||!draft.type)return {error:'Nominal, tanggal, dan rekening wajib valid.'} as const;

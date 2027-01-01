@@ -263,13 +263,13 @@ function App(){
   navigate('Transaksi');return null;
  };
  
- const recordVoice=(draft:QuickDraft,account:string):string|null=>{
+ const recordVoice=(drafts:QuickDraft[],account:string):string|null=>{
   const current=dataRef.current;
-  if(draft.reviewOnly||!account||!current.accounts.some(a=>a.id===account)||!Number.isSafeInteger(draft.amount)||draft.amount<=0)return 'Periksa nominal dan rekening transaksi terlebih dahulu.';
-  const date=today();
-  if(current.tx.some(t=>t.type===draft.type&&t.amount===draft.amount&&t.account===account&&t.date===date&&t.name.trim().toLowerCase()===draft.name.trim().toLowerCase()))return 'Transaksi serupa sudah tercatat hari ini. Jika memang transaksi baru, catat manual.';
-  const transaction:Tx={id:uid(),name:draft.name,amount:draft.amount,type:draft.type,category:draft.category,account,date};
-  const next={...current,tx:[...current.tx,transaction]};const error=validateWorkspace(next,current);
+  if(!drafts.length||drafts.length>20||!account||!current.accounts.some(a=>a.id===account)||drafts.some(d=>d.reviewOnly||!Number.isSafeInteger(d.amount)||d.amount<=0))return 'Periksa nominal dan rekening transaksi terlebih dahulu.';
+  const date=today(),time=new Date().toLocaleTimeString('en-GB',{hour12:false});
+  if(drafts.some(d=>current.tx.some(t=>t.type===d.type&&t.amount===d.amount&&t.account===account&&t.date===date&&t.name.trim().toLowerCase()===d.name.trim().toLowerCase())))return 'Ada transaksi serupa hari ini. Belum ada item baru yang dicatat. Periksa atau gunakan catat manual.';
+  const transactions:Tx[]=drafts.map(d=>({id:uid(),name:d.name,amount:d.amount,type:d.type,category:d.category,account,date,time}));
+  const next={...current,tx:[...current.tx,...transactions]};const error=validateWorkspace(next,current);
   if(error)return error;
   dataRef.current=next;setData(next);setFeedback(null);
   navigate('Transaksi');return null;

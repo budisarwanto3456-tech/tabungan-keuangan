@@ -23,7 +23,7 @@ export function quickAccount(hint:string|undefined,accounts:readonly QuickAccoun
 }
 function categoryFor(name:string,type:'income'|'expense'){
  if(type==='income')return /\bgaji\b/i.test(name)?'Gaji':/\bbonus\b/i.test(name)?'Bonus':/\bfreelance\b/i.test(name)?'Freelance':/\b(?:usaha|jualan)\b/i.test(name)?'Usaha':'Lainnya';
- return /\b(?:kopi|makan|minum|nasi|roti|ayam|teh|bakso|susu|snack|warung|resto|cafe)\b/i.test(name)?'Makanan & Minuman':/\b(?:bensin|parkir|tol|grab|ojek|transport|pertalite|pertamax)\b/i.test(name)?'Transportasi':/\b(?:listrik|internet|pulsa|pdam|tagihan|wifi)\b/i.test(name)?'Tagihan':/\b(?:obat|apotek|dokter|klinik)\b/i.test(name)?'Kesehatan':/\b(?:belanja|baju|sepatu)\b/i.test(name)?'Belanja':'Lainnya';
+ return /\b(?:kopi|makan|minum|nasi|roti|ayam|teh|bakso|susu|snack|warung|resto|cafe|sprite|sprit|mineral)\b/i.test(name)?'Makanan & Minuman':/\b(?:bensin|parkir|tol|grab|ojek|transport|pertalite|pertamax)\b/i.test(name)?'Transportasi':/\b(?:listrik|internet|pulsa|pdam|tagihan|wifi)\b/i.test(name)?'Tagihan':/\b(?:obat|apotek|dokter|klinik)\b/i.test(name)?'Kesehatan':/\b(?:belanja|baju|sepatu)\b/i.test(name)?'Belanja':'Lainnya';
 }
 const numberWords='nol|satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh|sebelas|belas|puluh|ratus|seratus|seribu|sejuta|ribu|juta';
 const amountPattern=new RegExp('(?:^|\\s)(?:rp\\.?\\s*)?(?:(\\d[\\d.,]*)(?:\\s*(ribu|rb|juta|jt))?|((?:'+numberWords+')(?:\\s+(?:'+numberWords+'))*))(?:\\s+rupiah)?(?=\\s|$)','gi');
@@ -46,3 +46,35 @@ export function parseQuickEntry(text:string){
  return {name,amount,type,accountHint,category:categoryFor(name,type),reviewOnly:reviewOnly||/^(?:beli|bayar|catat)$/i.test(name)};
 }
 export type QuickDraft=NonNullable<ReturnType<typeof parseQuickEntry>>;
+
+// Parse a batch only when every amount belongs to a named item.
+// A shared account is allowed only after the final amount; never borrow
+// a source from one item and silently apply it to another.
+export function parseQuickEntries(text:string):QuickDraft[]|null{
+ const s=normalize(text).replace(/[.,]+$/,'');
+ const matches=[...s.matchAll(amountPattern)];
+ if(matches.length<=1){const d=parseQuickEntry(text);return d?[d]:null}
+ if(matches.length>20||/\b(?:transfer|pindah|koreksi|bukan|atau|kemarin|besok|tanggal|belum|jangan|salah|nanti|total|subtotal|diskon|kembalian|masing masing|per buah|per pcs|kali|jumlah|qty)\b/i.test(s))return null;
+ const last=matches.at(-1)!;
+ const tail=s.slice(last.index!+last[0].length).trim();
+ const source=tail.match(/^(?:pakai|pake|menggunakan|via|dengan|dari|ke|rekening)\s+(.+)$/i);
+ if(tail&&!source)return null;
+ if(source&&/\b(?:dan|sama|terus|lalu|atau|pakai|pake|menggunakan|via|dari|ke)\b/i.test(source[1]))return null;
+ const result:QuickDraft[]=[];
+ let cursor=0;
+ let inherited:'income'|'expense'='expense';
+ for(const m of matches){
+  let label=s.slice(cursor,m.index!).trim().replace(/^(?:(?:dan|sama|terus|lalu|kemudian|serta|aku|saya)\s+)+/i,'');
+  cursor=m.index!+m[0].length;
+  if(!label||/\b(?:pakai|pake|menggunakan|via|dari|ke|rekening|dan|sama|terus|lalu|kemudian|serta|pcs|buah|unit)\b/i.test(label))return null;
+  if(/^(?:(?:catat|tadi|hari ini|baru saja)\s+)*(?:pemasukan|terima|gaji|dapat|pendapatan|uang masuk|bonus|freelance|jualan)\b/i.test(label))inherited='income';
+  else if(/^(?:(?:catat|tadi|hari ini|baru saja)\s+)*(?:pengeluaran|beli|bayar|uang keluar)\b/i.test(label))inherited='expense';
+  const prefix=inherited==='income'&&!/^(?:pemasukan|terima|gaji|dapat|pendapatan|uang masuk|bonus|freelance|jualan)\b/i.test(label)?'pemasukan ':'';
+  const draft=parseQuickEntry(prefix+label+' '+m[0].trim()+(source?' pakai '+source[1]:''));
+  if(!draft||draft.reviewOnly||draft.type!==inherited)return null;
+  result.push(draft);
+ }
+ // The recognizer sometimes repeats a finalized phrase. Do not double-charge.
+ if(new Set(result.map(d=>d.type+'|'+d.name.toLowerCase()+'|'+d.amount)).size!==result.length)return null;
+ return result;
+}
