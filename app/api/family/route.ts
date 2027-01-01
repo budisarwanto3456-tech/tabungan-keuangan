@@ -1,6 +1,7 @@
 import {NextRequest} from 'next/server';
 import {db,json,sameOrigin,currentUser,throttle} from '../../../lib/neon';
 import {familySnapshot,mutateFamily,FamilyError,type Query} from '../../../lib/family-savings';
+import {ensureFamilySchema,familySchemaReady} from '../../../lib/family-schema';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 async function handler(req:NextRequest,write:boolean){
@@ -20,6 +21,8 @@ async function handler(req:NextRequest,write:boolean){
    await c.query(write?'BEGIN':'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
    const q:Query=async(sql,params=[])=>(await c.query(sql,params)).rows;
    const active=await currentUser(req,c);if(!active||active.id!==user.id)throw new FamilyError('Silakan masuk kembali.',401);
+   if(write)await ensureFamilySchema(q);
+   else if(!await familySchemaReady(q)){await c.query('COMMIT');return json({family:null,members:[],goals:[],entries:[]})}
    const result=write?await mutateFamily(q,active,body):{};
    const snapshot=await familySnapshot(q,active);
    await c.query('COMMIT');

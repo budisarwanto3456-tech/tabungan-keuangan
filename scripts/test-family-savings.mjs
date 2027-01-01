@@ -3,6 +3,7 @@ import {test} from 'node:test';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
+import {ensureFamilySchema,FAMILY_SCHEMA_SQL,familySchemaReady} from '../lib/family-schema.ts';
 import {balances,validateWorkspace} from '../lib/financial.ts';
 import {inviteHash,mutateFamily,familySnapshot,FamilyError} from '../lib/family-savings.ts';
 
@@ -27,7 +28,12 @@ test('dummy PostgreSQL family lifecycle and isolation',{skip:!process.env.FINORA
  const denied=(promise,status)=>assert.rejects(promise,e=>e instanceof FamilyError&&e.status===status);
  try{
   // Only the isolated CI service, never a production database.
-  for(const file of ['001_finora.sql','003_account_profile.sql','006_family_savings.sql'])await pool.query(await readFile(new URL('../neon/'+file,import.meta.url),'utf8'));
+  for(const file of ['001_finora.sql','003_account_profile.sql'])await pool.query(await readFile(new URL('../neon/'+file,import.meta.url),'utf8'));
+  const migration=await readFile(new URL('../neon/006_family_savings.sql',import.meta.url),'utf8');
+  assert.equal(FAMILY_SCHEMA_SQL,migration.slice(migration.indexOf('CREATE TABLE'),migration.lastIndexOf('COMMIT;')).trim());
+  const bootstrap=async()=>{const c=await pool.connect();try{await c.query('BEGIN');const q=async(sql,params=[])=>(await c.query(sql,params)).rows;await ensureFamilySchema(q);assert(await familySchemaReady(q));await c.query('COMMIT')}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}};
+  await Promise.all([bootstrap(),bootstrap()]);
+  await pool.query(migration); // verify the manual migration remains idempotent.
   for(const u of [owner,member,outsider,otherMember]){
    await pool.query('INSERT INTO finora_users(id,email,password_hash,display_name) VALUES($1,$2,$3,$4)',[u.id,u.id+'@example.invalid','dummy',u.displayName]);
    await pool.query('INSERT INTO finora_workspaces(user_id) VALUES($1)',[u.id]);
