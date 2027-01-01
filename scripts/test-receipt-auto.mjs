@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {parseReceipt,automaticReceipt,reviewableReceipt,receiptExpense,resolveReceipt,receiptAccounts} from '../lib/receipt.ts';
+import {parseReceipt,automaticReceipt,reviewableReceipt,receiptExpense,resolveReceipt,receiptAccounts,receiptCorrection} from '../lib/receipt.ts';
 import {validateWorkspace,balances} from '../lib/financial.ts';
 const today='2026-12-23';
 const draft=parseReceipt('TOKO DUMMY\n23/12/2026\nSUBTOTAL 12.000\nTOTAL BAYAR Rp15.000\nKEMBALI 5.000');
@@ -137,3 +137,14 @@ assert.equal(verifiedVision.itemSumVerified,true);assert.equal(verifiedVision.pa
 assert.equal(verifiedVision.date,'2027-01-01');assert.equal(verifiedVision.time,'19:32:00');
 assert.equal(receiptAccounts(verifiedVision,accounts).ready,false);
 console.log('Verified Qwen response shape, privacy, complete receipt and safe fallback checks passed.');
+
+// Correction input reflects the printed total until explicitly edited.
+const correctionReceipt=parseReceipt('KAFE DUMMY\nTanggal: 01/01/2027 19:32\nSUBTOTAL Rp100.000\nTotal Rp107.500,00\nQRIS Rp107.500,00\nKembalian Rp0');
+assert.deepEqual(receiptCorrection(correctionReceipt.amount,null),{value:'107.500',amount:107500});
+assert.deepEqual(receiptCorrection(correctionReceipt.amount,'109.000'),{value:'109.000',amount:109000});
+assert.deepEqual(receiptCorrection(correctionReceipt.amount,''),{value:'',amount:undefined});
+assert.deepEqual(receiptCorrection(correctionReceipt.amount,'abc'),{value:'abc',amount:undefined});
+assert.deepEqual(receiptCorrection(undefined,null),{value:'',amount:undefined});
+assert.deepEqual(receiptCorrection(25000,null),{value:'25.000',amount:25000});
+assert.equal(receiptCorrection(parseReceipt('KAFE DUMMY\nTOTAL 15.000\nTOTAL BAYAR 20.000').amount,null).value,'');
+console.log('Receipt prefilled amount, manual correction, clearing, and ambiguous total checks passed.');
