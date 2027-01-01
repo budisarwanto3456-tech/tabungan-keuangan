@@ -591,3 +591,15 @@ html[data-finora-theme="liquid-glass"] .app.home-page .home-balance-card{border-
 .app.home-page .home-net-flow[data-long="true"]{grid-template-columns:18px minmax(0,1fr)}
 .app.home-page .home-net-flow[data-long="true"] strong{grid-column:2;justify-self:end}
 .app.home-page .home-finance-summary{-webkit-backdrop-filter:none;backdrop-filter:none}
+
+/* One balance per account; the visible top-up action records a real income. */
+.app .account-balance-heading{flex-wrap:wrap;align-items:center;gap:10px}
+.app .account-balance-heading>div{min-width:0;flex:1 1 150px}
+.app .account-balance-heading small{display:block;color:var(--sub);font-size:12px;line-height:1.35}
+.app .account-balance-heading .account-total-amount{margin:3px 0 0;line-height:1.2;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.app .wallet-card .wallet-add-money{display:inline-flex;align-items:center;justify-content:center;gap:5px;width:max-content;max-width:100%;min-height:36px;padding:5px 11px;margin-top:2px;border:1px solid #ffffff55;border-radius:10px;color:inherit;background:#ffffff20;font-weight:650;font-size:12px;line-height:1.3;white-space:nowrap}
+.app .wallet-card .wallet-add-money svg{flex-shrink:0}
+.app .wallet-mobile .wallet-add-money,.app .wallet-desktop .wallet-add-money{grid-row:3;grid-column:1;justify-self:start}
+.app .account-current-balance{margin:12px 0}
+.app .account-opening-correction{margin:12px 0;color:var(--sub);font-size:13px}
+.app .account-opening-correction summary{cursor:pointer;min-height:36px;padding:8px 0;color:var(--text);font-weight:600}
