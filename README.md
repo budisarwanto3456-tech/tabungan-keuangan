@@ -13,13 +13,17 @@ The API uses hashed sessions in HttpOnly cookies, scrypt password hashing, origi
 This version uses OpenNext with request-scoped Neon WebSocket pools. On Cloudflare Workers, import the GitHub repo `budisarwanto3456-tech/tabungan-keuangan`, build with `npm run build:cloudflare`, deploy with `npx wrangler deploy`, and add the runtime secrets `DATABASE_URL` in Settings > Variables and Secrets. Set `FINORA_APP_ORIGIN` to the final HTTPS Worker URL. Never put credentials in the Git repo or build variables exposed to browser code. A Next.js static export is not the production deployment. Test auth, workspace save/load and CPU/connection limits before entering real financial data.
 
 ## OCR lokal dan Cloudflare Workers AI
-- Tesseract.js berjalan pada browser dan memuat worker, WebAssembly, serta model Indonesia/Inggris dari aset satu origin yang dibuat oleh `npm run prepare:ocr` sebelum build. Tidak ada upload foto dan tidak perlu API key. Hasil OCR membuka draft; pengguna harus memeriksa tanggal, nominal, kategori, dan rekening sebelum simpan.
+- Tesseract.js berjalan pada browser dan memuat worker, WebAssembly, serta model Indonesia/Inggris dari aset satu origin yang dibuat oleh `npm run prepare:ocr` sebelum build. OCR lokal tidak mengunggah foto dan tidak perlu API key. Hasil yang valid dapat langsung dicatat jika rekening unik terdeteksi; hasil yang meragukan dapat dikoreksi tanpa memindai ulang.
 - Binding `AI` dideklarasikan di `wrangler.jsonc` dan `/api/ai` memeriksa keberadaannya. Gunakan model Llama 3.1 8B FP8 Fast. Analisis memerlukan sesi login dan tindakan eksplisit pengguna; hanya agregat rasio, kategori generik, dan skor dikirim, bukan nama, struk, rekening atau nominal asli.
 - Maksimal 5 permintaan per pengguna dan 30 per aplikasi per hari UTC; Workers AI sendiri juga memiliki batas paket. Tidak mengaktifkan paket berbayar. Analisis berbasis aturan tetap tersedia jika layanan AI gagal atau kuota habis.
 - Uji pemindaian pada desktop/mobile dan satu akun uji sebelum menggunakan data pribadi. Status binding terdeteksi tidak menjamin model berhasil melakukan inferensi.
 
+- Scan AI Vision (opsional): `/api/receipt-ai` memakai binding `AI` dan model `@cf/moondream/moondream3.1-9B-A2B`. Foto JPEG dikompresi di browser dan dikirim ke Cloudflare hanya setelah pengguna mengaktifkan opsi AI. Foto tidak disimpan di database Finora; hasil AI perlu konfirmasi sebelum dicatat. OCR lokal tetap tersedia bila AI gagal, lambat, atau kuota habis.
+- Endpoint AI Vision memerlukan sesi login, origin valid, persetujuan, batas ukuran, dan kuota 10 per akun serta 100 per aplikasi per hari UTC. Kuota ini membatasi permintaan aplikasi, bukan jaminan biaya provider. Uji model di Worker QA sebelum menggunakannya dengan struk pribadi.
+- Catat suara mendukung beberapa item dengan rekening bersama di akhir ucapan. Seluruh batch divalidasi sekaligus dan tidak mencatat sebagian jika ada masalah.
+
 ### Foto struk dari kamera
-Menu Scan menyediakan dua input terpisah. **Ambil foto struk** menggunakan native HTML capture (kamera belakang pada perangkat yang mendukung), sedangkan **Pilih dari galeri** memilih foto yang sudah disimpan. Browser desktop atau perangkat yang tidak mendukung capture dapat menampilkan pemilih file. Kedua jalur menggunakan pemindaian lokal yang sama; format JPG, PNG, WebP hingga 8 MB, dengan review draft sebelum simpan.
+Menu Scan menyediakan dua input terpisah. **Ambil foto struk** menggunakan native HTML capture (kamera belakang pada perangkat yang mendukung), sedangkan **Pilih dari galeri** memilih foto yang sudah disimpan. Browser desktop atau perangkat yang tidak mendukung capture dapat menampilkan pemilih file. Kedua jalur menggunakan pemindaian lokal atau AI Vision opsional; format JPG, PNG, WebP, HEIC/HEIF jika browser mendukung, hingga 20 MB.
 
 ## Smart Notification Center
 - Migration: `neon/002_notifications.sql` creates four additive tables; existing finance tables are unchanged.
