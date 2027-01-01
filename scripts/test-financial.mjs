@@ -64,3 +64,30 @@ assert.equal(summarizeMonth(incomeWs.tx,'2026-12').income,501000);
 assert.equal(summarizeMonth(openingWs.tx,'2026-12').income,1000);
 assert.equal(summarizeMonth(incomeWs.tx,'2026-11').income,0);
 console.log('Account funding: no double-counting, opening balance, income, conversion and month totals PASS');
+
+// The new one-field creation flow stores the existing balance, not an income.
+// An actual top-up adds money exactly once; transfers never change the total.
+const currentDay='2026-12-23';
+const bank={...a,id:'bank',name:'Bank QA',initial:500000};
+const cash={...b,id:'cash',name:'Cash QA',type:'Cash',initial:0};
+const newWs={...base,accounts:[bank,cash],tx:[]};
+const total=ws=>[...balances(ws,currentDay).values()].reduce((sum,n)=>sum+n,0);
+assert.equal(validateWorkspace(newWs,undefined,currentDay),null);
+assert.equal(total(newWs),500000);
+assert.equal(summarizeMonth(newWs.tx,'2026-12').income,0);
+const topped={...newWs,tx:[{...income,id:'top',account:'bank',amount:100000}]};
+assert.equal(validateWorkspace(topped,newWs,currentDay),null);
+assert.equal(total(topped),600000);
+assert.equal(summarizeMonth(topped.tx,'2026-12').income,100000);
+const movedCash={...topped,tx:[...topped.tx,{...transfer,account:'bank',to:'cash',amount:75000}]};
+assert.equal(validateWorkspace(movedCash,topped,currentDay),null);
+assert.equal(total(movedCash),600000);
+assert.equal(balances(movedCash,currentDay).get('bank'),525000);
+assert.equal(balances(movedCash,currentDay).get('cash'),75000);
+const bought={...movedCash,tx:[...movedCash.tx,{...expense,account:'cash',amount:25000}]};
+assert.equal(validateWorkspace(bought,movedCash,currentDay),null);
+assert.equal(total(bought),575000);
+assert.equal(summarizeMonth(bought.tx,'2026-12').expense,25000);
+assert.equal(total({...bought,tx:[...bought.tx,{...income,id:'future',date:'2026-12-24',account:'bank',amount:200000}]}),575000);
+assert.equal(total(incomeWs),total(openingWs),'Existing records using either historical funding mode remain equivalent');
+console.log('Unified opening funds, real top-up, transfer and spending totals PASS');
