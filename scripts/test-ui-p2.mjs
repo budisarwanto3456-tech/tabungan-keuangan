@@ -99,6 +99,80 @@ try{
   await noOverflow(page,name+' empty');await nav(page,390,'Beranda');
  }
  await context.close();console.log('P2 empty-state navigation PASS');
+ // New-account balances and real income use the same total on both screens.
+ for(const [theme,dark] of [['classic',false],['liquid-glass',true]]){
+  const {context,page}=await contextFor(390,844,empty,theme,dark);
+  let stored=structuredClone(empty),revision=1;
+  await page.route('**/api/workspace',async route=>{
+   if(route.request().method()==='PUT'){
+    const payload=route.request().postDataJSON();
+    assert.equal(payload.revision,revision);
+    stored=payload.data;revision++;
+    await route.fulfill({json:{revision,notificationCount:0}});
+   }else await route.fulfill({json:{data:stored,revision}});
+  });
+  const save=async dialog=>{
+   const pending=page.waitForRequest(r=>r.method()==='PUT'&&new URL(r.url()).pathname==='/api/workspace');
+   await dialog.getByRole('button',{name:'Simpan',exact:true}).click();
+   await pending;await dialog.waitFor({state:'detached'});
+   const notice=page.locator('.finora-release-notice');
+   await notice.waitFor({timeout:10000});
+   await notice.getByRole('button',{name:'Tutup pemberitahuan'}).click();
+  };
+  const create=async(name,amount,type)=>{
+   await page.getByRole('button',{name:'Rekening baru',exact:true}).click();
+   const dialog=page.getByRole('dialog',{name:'Tambah rekening'});
+   await dialog.getByLabel('Nama',{exact:true}).fill(name);
+   await dialog.getByLabel('Jenis rekening',{exact:true}).selectOption(type);
+   await dialog.getByLabel('Saldo rekening saat ini (Rp)',{exact:true}).fill(String(amount));
+   assert.equal(await dialog.locator('select').count(),1,'No confusing second funding-mode select');
+   await save(dialog);
+  };
+  await nav(page,390,'Rekening');
+  await create('Bank QA',500000,'Bank');
+  assert.equal(stored.accounts[0].initial,500000);assert.equal(stored.tx.length,0);
+  assert.equal(await page.locator('.account-total-amount').innerText(),'Rp500.000');
+  assert.equal(await page.locator('.wallet-card h2').innerText(),'Rp500.000');
+  assert.equal(await page.getByText('Saldo sebelum transaksi',{exact:false}).count(),0);
+  await nav(page,390,'Beranda');
+  assert.equal(await page.locator('.home-balance-value').innerText(),'Rp500.000');
+  assert.equal(await page.locator('.home-flow-metric.income strong').innerText(),'Rp0');
+  await nav(page,390,'Rekening');
+  await page.getByRole('button',{name:'Tambah uang ke Bank QA',exact:true}).click();
+  let dialog=page.getByRole('dialog',{name:'Tambah transaksi'});
+  assert.equal(await dialog.getByRole('button',{name:'Pemasukan',exact:true}).getAttribute('aria-pressed'),'true');
+  assert.equal(await dialog.getByLabel('Rekening',{exact:true}).inputValue(),stored.accounts[0].id);
+  await dialog.getByLabel('Nominal (Rp)',{exact:true}).fill('100000');
+  await save(dialog);
+  assert.equal(stored.tx.length,1);assert.equal(stored.tx[0].amount,100000);
+  assert.equal(stored.accounts[0].initial,500000);
+  assert.equal(await page.locator('.account-total-amount').innerText(),'Rp600.000');
+  await page.getByRole('button',{name:'Edit Bank QA',exact:true}).click();
+  dialog=page.getByRole('dialog',{name:'Edit rekening'});
+  assert.equal(await dialog.locator('.account-current-balance strong').innerText(),'Rp600.000');
+  assert.equal(await dialog.getByLabel('Saldo awal (Rp)',{exact:true}).isVisible(),false);
+  await dialog.getByLabel('Nama',{exact:true}).fill('Bank QA baru');
+  await save(dialog);
+  assert.equal(stored.accounts[0].initial,500000);assert.equal(stored.tx.length,1);
+  await create('Cash QA',0,'Cash');
+  await nav(page,390,'Scan');
+  await page.locator('.manual-actions').getByRole('button',{name:'Transfer',exact:true}).click();
+  dialog=page.getByRole('dialog',{name:'Tambah transaksi'});
+  await dialog.getByLabel('Nama',{exact:true}).fill('Pindah tunai QA');
+  await dialog.getByLabel('Nominal (Rp)',{exact:true}).fill('75000');
+  await dialog.getByLabel('Rekening tujuan',{exact:true}).selectOption(stored.accounts[1].id);
+  await save(dialog);
+  assert.equal(stored.tx.length,2);assert.equal(stored.tx[1].type,'transfer');
+  await nav(page,390,'Rekening');
+  assert.equal(await page.locator('.account-total-amount').innerText(),'Rp600.000');
+  await page.getByRole('button',{name:'Buka semua',exact:true}).click();
+  assert.deepEqual(await page.locator('.wallet-card h2').allInnerTexts(),['Rp525.000','Rp75.000']);
+  await noOverflow(page,theme+' new balance');
+  await page.reload();await page.locator('.home-balance-value').waitFor({timeout:30000});
+  assert.equal(await page.locator('.home-balance-value').innerText(),'Rp600.000');
+  assert.equal(await page.locator('.home-flow-metric.income strong').innerText(),'Rp100.000');
+  await context.close();console.log('Unified balance, real top-up, edit, transfer, and reload:',theme,'PASS');
+ }
  // Isolated voice batch and AI Vision UI: no production data or AI requests.
  {
   const data={...empty,accounts:[{id:'bri',name:'Bank BRI',type:'Bank',initial:500000,color:'#fff'}]};
