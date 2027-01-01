@@ -1,6 +1,8 @@
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
+import {validateWorkspace,financialDay,MODULE_KEYS} from './financial.ts';
 export type FamilyUser={id:string;displayName?:string|null};
 export type Query=(sql:string,params?:any[])=>Promise<any[]>;
+export type PersonalWorkspace={data:Record<(typeof MODULE_KEYS)[number],any[]>;revision:number};
 export class FamilyError extends Error {status:number;constructor(message:string,status=400){super(message);this.status=status}}
 const fail=(message:string,status=400):never=>{throw new FamilyError(message,status)};
 const limit=1000000000000;
@@ -38,7 +40,15 @@ export async function familySnapshot(q:Query,user:FamilyUser):Promise<FamilySnap
  return {family:{id:f.id,name:f.name,owner:f.owner_id===user.id,inviteExpiresAt:f.invite_expires_at},members:members.map(m=>({...m,contribution:Number(m.contribution)})),goals:goals.map(g=>({...g,target:Number(g.target),amount:Number(g.amount)})),entries:entries.map(e=>({...e,amount:Number(e.amount)}))};
 }
 // Caller starts a transaction. The family row serializes all membership and ledger mutations.
-export async function mutateFamily(q:Query,user:FamilyUser,body:any):Promise<{code?:string}>{
+const workspaceTables={accounts:'finora_accounts',tx:'finora_transactions',goals:'finora_goals',budgets:'finora_budgets',debts:'finora_debts',assets:'finora_assets',events:'finora_events',wish:'finora_wishlist'} as const;
+async function personalWorkspace(q:Query,userId:string):Promise<PersonalWorkspace>{
+ const [r]=await q('SELECT revision FROM finora_workspaces WHERE user_id=$1 FOR UPDATE',[userId]);
+ if(!r)return fail('Ruang akun belum tersedia.',409);
+ const data={} as PersonalWorkspace['data'];
+ for(const k of MODULE_KEYS)data[k]=(await q('SELECT payload FROM '+workspaceTables[k]+' WHERE user_id=$1 ORDER BY position,record_id',[userId])).map(row=>row.payload);
+ return {data,revision:r.revision};
+}
+export async function mutateFamily(q:Query,user:FamilyUser,body:any):Promise<{code?:string;workspace?:PersonalWorkspace}>{
  if(!body||typeof body!=='object'||Array.isArray(body))return fail('Data tidak valid.');
  const action=body.action;
  if(action==='create'||action==='join'){
@@ -85,20 +95,33 @@ export async function mutateFamily(q:Query,user:FamilyUser,body:any):Promise<{co
  }
  if(!['goal-edit','deposit','withdraw'].includes(action))return fail('Aksi tidak valid.');
  const goalId=uuid(body.goalId);
- const [g]=await q('SELECT id FROM finora_family_goals WHERE family_id=$1 AND id=$2',[f.id,goalId]);
+ const [g]=await q('SELECT id,name FROM finora_family_goals WHERE family_id=$1 AND id=$2',[f.id,goalId]);
  if(!g)return fail('Target tidak ditemukan.',404);
  if(action==='goal-edit'){
   await q('UPDATE finora_family_goals SET name=$1,target=$2 WHERE family_id=$3 AND id=$4',[clean(body.name,80),amount(body.target),f.id,goalId]);return {};
  }
  const id=uuid(body.requestId),value=amount(body.amount)*(action==='withdraw'?-1:1),note=clean(body.note??'',200,false);
- const [prior]=await q('SELECT goal_id,actor_id,amount,note FROM finora_family_entries WHERE family_id=$1 AND id=$2',[f.id,id]);
+ const accountId=clean(body.accountId,128);
+ const [prior]=await q('SELECT goal_id,actor_id,amount,note,personal_account_id FROM finora_family_entries WHERE family_id=$1 AND id=$2',[f.id,id]);
  if(prior){
-  if(prior.goal_id!==goalId||prior.actor_id!==user.id||Number(prior.amount)!==value||prior.note!==note)return fail('Permintaan sudah digunakan.',409);
-  return {};
+  if(prior.goal_id!==goalId||prior.actor_id!==user.id||Number(prior.amount)!==value||prior.note!==note||prior.personal_account_id!==accountId)return fail('Permintaan sudah digunakan.',409);
+  return {workspace:await personalWorkspace(q,user.id)};
  }
  const [sum]=await q('SELECT coalesce(sum(amount),0) AS amount FROM finora_family_entries WHERE family_id=$1 AND goal_id=$2',[f.id,goalId]);
  const next=Number(sum.amount)+value;
  if(next<0||next>limit)return fail(next<0?'Dana tabungan tidak mencukupi.':'Dana target melebihi batas pencatatan.',409);
+ // Family and personal workspace are changed within the same database transaction.
+ const workspace=await personalWorkspace(q,user.id);
+ if(body.revision!==workspace.revision)return fail('Saldo pribadi sudah berubah. Muat ulang data dan coba lagi.',409);
+ if(!workspace.data.accounts.some(a=>a.id===accountId))return fail('Pilih rekening milik akunmu.',400);
+ const transaction={id:'family:'+id,name:(value>0?'Setor keluarga · ':'Tarik keluarga · ')+g.name,type:value>0?'expense':'income',amount:Math.abs(value),account:accountId,category:'Lainnya',date:financialDay(),detail:'Tabungan keluarga · '+(note|| (value>0?'Setoran':'Penarikan'))};
+ const previous=workspace.data;
+ const nextData={...workspace.data,tx:[...workspace.data.tx,transaction]};
+ const invalid=validateWorkspace(nextData,previous,financialDay(),true);
+ if(invalid)return fail(invalid,409);
  const actorName=(user.displayName||'Anggota '+user.id.slice(0,6)).slice(0,80);
- await q('INSERT INTO finora_family_entries(id,family_id,goal_id,actor_id,actor_name,amount,note) VALUES($1,$2,$3,$4,$5,$6,$7)',[id,f.id,goalId,user.id,actorName,value,note]);return {};
+ await q('INSERT INTO finora_family_entries(id,family_id,goal_id,actor_id,actor_name,amount,note,personal_account_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[id,f.id,goalId,user.id,actorName,value,note,accountId]);
+ await q("INSERT INTO finora_transactions(user_id,record_id,position,payload) VALUES($1,$2,(SELECT coalesce(max(position)+1,0) FROM finora_transactions WHERE user_id=$1),$3::jsonb)",[user.id,transaction.id,JSON.stringify(transaction)]);
+ const [updated]=await q('UPDATE finora_workspaces SET revision=revision+1,updated_at=now() WHERE user_id=$1 RETURNING revision',[user.id]);
+ return {workspace:{data:nextData,revision:updated.revision}};
 }

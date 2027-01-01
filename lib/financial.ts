@@ -34,7 +34,8 @@ export function fundAccount<T extends {id:string;name:string;initial:number}>(ac
  if(mode!=='income'||!money(account.initial,1))return {account,transaction:undefined};
  return {account:{...account,initial:0},transaction:{id:transactionId,name:('Dana awal '+account.name).slice(0,200),type:'income' as const,amount:account.initial,account:account.id,category:'Lainnya',date}};
 }
-export function validateWorkspace(data:any,previous?:Workspace,asOf=financialDay()):string|null{
+export const isFamilyMovement=(id:unknown)=>typeof id==='string'&&id.startsWith('family:');
+export function validateWorkspace(data:any,previous?:Workspace,asOf=financialDay(),allowFamilyMovement=false):string|null{
  if(!object(data))return 'Data tidak valid.';
  const ws=data as Workspace;
  const ids=new Map<string,Set<string>>();
@@ -47,6 +48,7 @@ export function validateWorkspace(data:any,previous?:Workspace,asOf=financialDay
    if(!object(x)||!str(x.id,128)||seen.has(x.id)||!str(x.name))return 'Nama atau ID catatan tidak valid.';
    seen.add(x.id);
    const unchanged=old.has(x.id)&&sameRecord(x,old.get(x.id));
+   if(k==='tx'&&isFamilyMovement(x.id)&&!unchanged&&(old.has(x.id)||!allowFamilyMovement))return 'Transaksi keluarga hanya dapat dicatat melalui menu Tabungan keluarga.';
    // Existing legacy records may be left untouched while fixing other records.
    // New and changed records must meet the current validation contract.
    if(k==='accounts'){
@@ -75,6 +77,7 @@ export function validateWorkspace(data:any,previous?:Workspace,asOf=financialDay
    if(['debts','events','wish'].includes(k)&&!validDate(x.date))return 'Tanggal catatan tidak valid.';
    if(x.category!==undefined&&x.category!==''&&!str(x.category))return 'Kategori tidak valid.';
   }
+  if(k==='tx'&&[...old.keys()].some(id=>isFamilyMovement(id)&&!seen.has(id)))return 'Transaksi keluarga tidak dapat dihapus dari transaksi pribadi.';
   if(!Number.isFinite(sum)||Math.abs(sum)>LIMIT)return 'Jumlah nominal seluruh catatan melebihi batas.';
  }
  const accountIds=ids.get('accounts')!;
@@ -134,3 +137,4 @@ export function transactionNotice(previous:readonly NoticeTransaction[],saved:re
  const title=edited.length?'Transaksi berhasil diperbarui':t.type==='income'?'Pemasukan berhasil dicatat':t.type==='transfer'?'Transfer berhasil dicatat':'Pengeluaran berhasil dicatat';
  return {kind:'success',title,amount:t.amount,detail:t.name};
 }
+
