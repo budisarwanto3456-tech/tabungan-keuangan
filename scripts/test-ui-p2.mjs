@@ -57,11 +57,11 @@ try{
  for(const [width,height] of [[390,844],[768,1024],[1024,768],[1440,900]]){
   const {context,page}=await contextFor(width,height,fixture,width===768?'liquid-glass':'classic',width===1024);
   if(width===390){
-   assert.equal(await page.evaluate(()=>sessionStorage.getItem('finora-motion-played-v2')),'1');
    const videoRequests=[];page.on('request',req=>{if(req.url().includes('/motion/finora-splash-white-v1.mp4'))videoRequests.push(req.url())});
    await page.emulateMedia({reducedMotion:'no-preference'});await page.reload();await page.locator('.app .content').waitFor({timeout:30000});
-   assert.deepEqual(videoRequests,[],'Warm launch must not download splash video');
-   await page.emulateMedia({reducedMotion:'reduce'});console.log('P3 warm startup without splash video PASS');
+   assert.ok(videoRequests.length>0,'Fresh app mount with motion enabled requests splash video');
+   videoRequests.length=0;
+   await page.emulateMedia({reducedMotion:'reduce'});await page.reload();await page.locator('.app .content').waitFor({timeout:30000});assert.deepEqual(videoRequests,[],'Reduced-motion mount skips splash video');console.log('Splash replay and reduced motion PASS');
   }
   await noOverflow(page,width+' home');await screenshot(page,width+'-home');
   await nav(page,width,'Rekening');await page.locator('.wallet-card').first().waitFor();
@@ -99,6 +99,41 @@ try{
   await noOverflow(page,name+' empty');await nav(page,390,'Beranda');
  }
  await context.close();console.log('P2 empty-state navigation PASS');
+ // Isolated voice batch and AI Vision UI: no production data or AI requests.
+ {
+  const data={...empty,accounts:[{id:'bri',name:'Bank BRI',type:'Bank',initial:500000,color:'#fff'}]};
+  const {context,page}=await contextFor(390,844,data);
+  await page.route('**/api/workspace',async route=>{if(route.request().method()!=='PUT')return route.fallback();await route.fulfill({json:{revision:2,notificationCount:0}})});
+  await nav(page,390,'Scan');
+  await page.locator('.voice-input textarea').fill('beli kopi 32.500, roti roma 14.000, sprit 14.000 dari bank BRI');
+  assert.equal(await page.locator('.voice-summary').count(),4);
+  const pending=page.waitForRequest(r=>r.method()==='PUT'&&new URL(r.url()).pathname==='/api/workspace');
+  await page.getByRole('button',{name:'Catat 3 transaksi'}).click();
+  const tx=(await pending).postDataJSON().data.tx;
+  assert.equal(tx.length,3);assert.deepEqual(tx.map(t=>t.amount),[32500,14000,14000]);assert.ok(tx.every(t=>t.account==='bri'));
+  await context.close();console.log('Voice batch records all three items in one save PASS');
+ }
+ {
+  const {context,page}=await contextFor(390,844,{...empty,accounts:[{id:'bri',name:'Bank BRI',type:'Bank',initial:500000,color:'#fff'}]});
+  let payload;let writes=0;
+  await page.route('**/api/receipt-ai',async route=>{
+   payload=route.request().postDataJSON();
+   await route.fulfill({json:{text:'KAFE TEST\nTanggal: 01/01/2025 19:32\nKOPI\n1x Rp 15.000,00 Rp 15.000,00\nROTI\n1x Rp 10.000,00 Rp 10.000,00\nTotal Items 2\nTotal Rp 25.000,00\nQRIS'}});
+  });
+  await page.route('**/api/workspace',async route=>{if(route.request().method()!=='PUT')return route.fallback();writes++;await route.fulfill({json:{revision:2,notificationCount:0}})});
+  await nav(page,390,'Scan');
+  const scanner=page.locator('.scanner-card');
+  await scanner.locator('input[type=checkbox]').check();
+  const png=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=320;c.height=320;const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,320,320);ctx.fillStyle='black';ctx.fillText('QA receipt',20,30);return c.toDataURL('image/png').split(',')[1]});
+  await scanner.locator('input[type=file]').last().setInputFiles({name:'dummy.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+  await scanner.getByText('Hasil pembacaan AI',{exact:true}).waitFor({timeout:20000});
+  assert.equal(payload.consent,true);assert.ok(payload.image.startsWith('data:image/jpeg;base64,'));
+  assert.equal(writes,0);await scanner.locator('select').selectOption('bri');assert.equal(writes,0);
+  const pending=page.waitForRequest(r=>r.method()==='PUT'&&new URL(r.url()).pathname==='/api/workspace');
+  await scanner.getByRole('button',{name:'Data sudah benar · Catat transaksi'}).click();
+  const tx=(await pending).postDataJSON().data.tx;assert.equal(tx.length,1);assert.equal(tx[0].amount,25000);assert.equal(tx[0].account,'bri');
+  await context.close();console.log('AI receipt requires explicit confirmation and posts one correct transaction PASS');
+ }
  // Confirmed transaction feedback: actual React UI and mocked PUT, no production data.
  for(const [width,height,theme,dark,kind,title] of [
   [390,844,'classic',false,'Pengeluaran','Pengeluaran berhasil dicatat'],
