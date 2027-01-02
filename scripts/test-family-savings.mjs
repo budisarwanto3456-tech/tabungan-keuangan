@@ -4,7 +4,9 @@ import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {ensureFamilySchema,FAMILY_SCHEMA_SQL,familySchemaReady} from '../lib/family-schema.ts';
-import {balances,validateWorkspace} from '../lib/financial.ts';
+import {sharedWorkspace,SHARED_SCHEMA_SQL,emptyShared} from '../lib/family-workspace.ts';
+import {familyInbox} from '../lib/family-notifications.ts';
+import {financialDay,mergeWorkspace,balances,validateWorkspace} from '../lib/financial.ts';
 import {inviteHash,mutateFamily,familySnapshot,FamilyError} from '../lib/family-savings.ts';
 
 test('code normalization and malformed input',()=>{
@@ -28,7 +30,7 @@ test('dummy PostgreSQL family lifecycle and isolation',{skip:!process.env.FINORA
  const denied=(promise,status)=>assert.rejects(promise,e=>e instanceof FamilyError&&e.status===status);
  try{
   // Only the isolated CI service, never a production database.
-  for(const file of ['001_finora.sql','003_account_profile.sql'])await pool.query(await readFile(new URL('../neon/'+file,import.meta.url),'utf8'));
+  for(const file of ['001_finora.sql','002_notifications.sql','003_account_profile.sql'])await pool.query(await readFile(new URL('../neon/'+file,import.meta.url),'utf8'));
   const migration=await readFile(new URL('../neon/006_family_savings.sql',import.meta.url),'utf8');
   assert.equal(FAMILY_SCHEMA_SQL,migration.slice(migration.indexOf('CREATE TABLE'),migration.lastIndexOf('COMMIT;')).trim());
   const bootstrap=async()=>{const c=await pool.connect();try{await c.query('BEGIN');const q=async(sql,params=[])=>(await c.query(sql,params)).rows;await ensureFamilySchema(q);assert(await familySchemaReady(q));await c.query('COMMIT')}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}};
@@ -80,8 +82,54 @@ test('dummy PostgreSQL family lifecycle and isolation',{skip:!process.env.FINORA
   const results=await Promise.allSettled([withdrawal(),withdrawal()]);
   assert.equal(results.filter(r=>r.status==='fulfilled').length,1);const withdrawn=results.find(r=>r.status==='fulfilled').value.workspace;assert.equal(balances(withdrawn.data).get(owner.id+'-account'),700000);
   assert.equal((await run(owner)).goals[0].amount,100000);
+  // New workspace is shared by all members, separate from personal ledger.
+  const workspaceMigration=await readFile(new URL('../neon/007_family_workspace.sql',import.meta.url),'utf8');
+  assert.equal(SHARED_SCHEMA_SQL,workspaceMigration.slice(workspaceMigration.indexOf('CREATE TABLE'),workspaceMigration.lastIndexOf('COMMIT;')).trim());
+  const inTx=async(fn)=>{const c=await pool.connect();try{await c.query('BEGIN');const q=async(sql,params=[])=>(await c.query(sql,params)).rows;const result=await fn(q);await c.query('COMMIT');return result}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}};
+  const shared=(user,id=familyId,body)=>inTx(q=>sharedWorkspace(q,user,id,body));
+  await denied(shared(outsider),403);
+  const [first,second]=await Promise.all([shared(owner),shared(member)]);
+  assert.equal(first.family.owner,true);assert.equal(second.family.owner,false);assert.deepEqual(first.data,second.data);assert.equal(first.revision,0);
+  assert.equal(balances(first.data).get('legacy-family-savings'),100000);assert.equal(first.data.goals[0].amount,100000);
+  assert.equal(first.data.tx.length,0);assert.equal(first.data.accounts.length,1,'No private accounts copied');
+  await pool.query(workspaceMigration);
+  const personalBefore=await pool.query('SELECT user_id,record_id,payload FROM finora_transactions ORDER BY user_id,record_id');
+  const familyAccount={id:'shared-bank',name:'Bank bersama',type:'Bank',initial:500000,color:'#fff'};
+  const day=financialDay(),tx={id:'shared-expense',name:'Belanja dapur',type:'expense',account:familyAccount.id,category:'Makanan & Minuman',amount:150000,date:day};
+  const next={...first.data,accounts:[...first.data.accounts,familyAccount],tx:[tx],
+    goals:[...first.data.goals,{id:'goal-2',name:'Pendidikan',amount:100000,target:1000000,category:'education'}],
+    budgets:[{id:'budget',name:'Makanan & Minuman',amount:300000}],
+    debts:[{id:'debt',name:'Utang keluarga',amount:10000,category:'Utang',date:day}],
+    assets:[{id:'asset',name:'Aset keluarga',amount:500000}],
+    events:[{id:'event',name:'Tagihan',amount:10000,category:'Tagihan',date:day}],
+    wish:[{id:'wish',name:'Wishlist',amount:50000,date:day}]};
+  // Member, not owner, can create/edit every financial module.
+  const changed=await shared(member,familyId,{data:next,revision:0});
+  assert.equal(changed.revision,1);assert.equal([...balances(changed.data).values()].reduce((a,b)=>a+b),450000);
+  assert.deepEqual((await shared(owner)).data,changed.data);
+  await denied(shared(owner,familyId,{data:next,revision:0}),409);
+  const invalid={...changed.data,tx:[{...tx,amount:600000}]};
+  await denied(shared(owner,familyId,{data:invalid,revision:1}),400);
+  const a={...changed.data,tx:[...changed.data.tx,{id:'income-2',name:'Uang bersama',type:'income',account:familyAccount.id,category:'Lainnya',amount:100000,date:day}]};
+  const b={...changed.data,wish:[...changed.data.wish,{id:'wish-2',name:'Buku',amount:50000,date:day}]};
+  const parallel=await Promise.allSettled([shared(owner,familyId,{revision:1,data:a}),shared(member,familyId,{revision:1,data:b})]);
+  assert.equal(parallel.filter(x=>x.status==='fulfilled').length,1);assert.equal(parallel.filter(x=>x.status==='rejected'&&x.reason.status===409).length,1);
+  const latest=await shared(owner);const merged=mergeWorkspace(changed.data,parallel[0].status==='rejected'?a:b,latest.data);assert(merged);
+  const saved=await shared(member,familyId,{revision:latest.revision,data:merged});assert.equal(saved.data.tx.length,2);assert.equal(saved.data.wish.length,2);
+  assert.deepEqual((await pool.query('SELECT user_id,record_id,payload FROM finora_transactions ORDER BY user_id,record_id')).rows,personalBefore.rows);
+  assert.equal([...balances(saved.data).values()].reduce((a,b)=>a+b),550000);
+  // Read flags and notification contents are also scoped to family membership.
+  for(const u of [owner,member])await pool.query("INSERT INTO finora_notification_settings(user_id,enabled,preferences) VALUES($1,true,'{}'::jsonb)",[u.id]);
+  const inbox=await inTx(async q=>familyInbox(q,member,await sharedWorkspace(q,member,familyId)));
+  const key=inbox.find(n=>n.event_key==='expense:shared-expense')?.event_key;assert(key);
+  await inTx(async q=>familyInbox(q,member,await sharedWorkspace(q,member,familyId),{key}));
+  assert((await inTx(async q=>familyInbox(q,member,await sharedWorkspace(q,member,familyId)))).find(n=>n.event_key===key).read_at);
+  assert.equal((await inTx(async q=>familyInbox(q,owner,await sharedWorkspace(q,owner,familyId)))).find(n=>n.event_key===key).read_at,null);
+  const other=await run(outsider,{action:'create',name:'Keluarga lainnya'});
+  const otherWs=await shared(outsider,other.family.id);assert.deepEqual(otherWs.data,emptyShared());
+  await denied(shared(outsider,familyId),403);await denied(shared(owner,other.family.id),403);
   await run(owner,{action:'remove',familyId,memberId:member.id});
-  assert.equal((await run(member)).family,null);
+  assert.equal((await run(member)).family,null);await denied(shared(member),403);await denied(shared(member,familyId,{revision:3,data:emptyShared()}),403);
   await denied(run(member,{...deposit,requestId:randomUUID()}),403);
   await denied(run(member,{action:'join',code:rotated.code}),404);
   assert.equal((await run(owner)).entries.length,2);
