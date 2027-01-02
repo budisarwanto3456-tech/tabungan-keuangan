@@ -12,12 +12,12 @@ const empty={accounts:[],tx:[],goals:[],budgets:[],debts:[],assets:[],events:[],
 const fixture={...empty,accounts:[{id:'a',name:'Rekening bank dengan nama panjang',type:'Bank',initial:9876543210123,color:'#fff'},{id:'b',name:'Dompet digital',type:'E-wallet',initial:250000,color:'#fff'}]};
 const user={id:'ui-test',email:'qa@example.invalid',displayName:'QA Finora'};
 async function ready(){for(let i=0;i<60;i++){try{if((await fetch(base+'/app')).ok)return}catch{}await new Promise(r=>setTimeout(r,500))}throw Error('Local Next server failed to start')}
-async function contextFor(width,height,data,theme='classic',dark=false){
+async function contextFor(width,height,data,theme='classic',dark=false,accountUser=user){
  const context=await browser.newContext({viewport:{width,height},serviceWorkers:'block',reducedMotion:'reduce',isMobile:width<=760,hasTouch:width<=900,deviceScaleFactor:1});
  await context.addInitScript(({theme,dark})=>{localStorage.setItem('finora-onboarded-v1','1');localStorage.setItem('finora-theme-v1',theme);localStorage.setItem('finora-dark',String(dark))},{theme,dark});
  await context.route('**/api/**',async route=>{
   const path=new URL(route.request().url()).pathname;
-  const replies={'/api/auth':{configured:true,user,emailOtpReady:true},'/api/workspace':{data,revision:1},'/api/family':{family:null,members:[],goals:[],entries:[]},'/api/account':{...user,createdAt:'2026-12-01T00:00:00Z',activeSessions:1,emailVerified:true,needsPassword:false},'/api/auth-methods':{passkey:false,google:false,github:false,passkeys:[],identities:[]},'/api/notifications':{userId:user.id,configured:true,enabled:false,preferences:{},items:[],devices:0},'/api/ai':{configured:false}};
+  const replies={'/api/auth':{configured:true,user:accountUser,emailOtpReady:true},'/api/workspace':{data,revision:1},'/api/family':{family:null,members:[],goals:[],entries:[]},'/api/account':{...accountUser,createdAt:'2026-12-01T00:00:00Z',activeSessions:1,emailVerified:true,needsPassword:false},'/api/auth-methods':{passkey:false,google:false,github:false,passkeys:[],identities:[]},'/api/notifications':{userId:accountUser.id,configured:true,enabled:false,preferences:{},items:[],devices:0},'/api/ai':{configured:false}};
   await route.fulfill({json:replies[path]||{ok:true}});
  });
  const page=await context.newPage();
@@ -267,48 +267,50 @@ try{
   else{await notice.getByRole('button',{name:'Tutup pemberitahuan'}).click();await notice.waitFor({state:'detached'});}
   await context.close();console.log('Transaction confirmation after server ACK, '+theme+' PASS');
  }
- // Family flow in the actual UI with dummy API responses. SQL atomicity is tested separately.
- for(const [width,height] of [[390,844],[1366,900]]){
-  const starting={...empty,accounts:[{id:'family-bank',name:'Bank dummy keluarga',type:'Bank',initial:500000,color:'#fff'}]};
-  const {context,page}=await contextFor(width,height,starting);
-  let stored=structuredClone(starting),revision=1,goalAmount=0,contribution=0,entries=[],family=null;
-  const familyId='11111111-1111-4111-8111-111111111111',goalId='22222222-2222-4222-8222-222222222222',code='AAAAAA-BBBBBB-CCCCCC-DDDDDD';
-  let personalPut=0;
-  await page.route('**/api/workspace',async route=>{if(route.request().method()==='PUT')personalPut++;await route.fulfill({json:{data:stored,revision}})});
-  await page.route('**/api/family',async route=>{
-   let extra={};
-   if(route.request().method()==='POST'){
-    const b=route.request().postDataJSON();
-    if(b.action==='create'){family={id:familyId,name:b.name,owner:true,inviteExpiresAt:'2030-01-01'};extra={code};}
-    if(b.action==='deposit'||b.action==='withdraw'){
-     assert.equal(b.accountId,'family-bank');assert.equal(b.revision,revision);
-     const sign=b.action==='deposit'?1:-1;
-     goalAmount+=sign*b.amount;if(sign>0)contribution+=b.amount;
-     stored={...stored,tx:[...stored.tx,{id:'family:'+b.requestId,name:sign>0?'Setor keluarga · Pendidikan':'Tarik keluarga · Pendidikan',type:sign>0?'expense':'income',amount:b.amount,account:b.accountId,category:'Lainnya',date:new Date().toISOString().slice(0,10)}]};
-     entries.unshift({id:b.requestId,goalId,goalName:'Pendidikan',actorName:user.displayName,amount:sign*b.amount,note:'',createdAt:new Date().toISOString()});
-     extra={workspace:{data:stored,revision:++revision}};
-    }
-   }
-   await route.fulfill({json:{family,members:family?[{id:user.id,name:user.displayName,owner:true,contribution}]:[],goals:family?[{id:goalId,name:'Pendidikan',target:1000000,amount:goalAmount}]:[],entries,...extra}});
+ // Same full workspace for owner + member, isolated from private data.
+ const wife={id:'wife-ui-test',email:'wife@example.invalid',displayName:'Istri QA'};
+ const privateA={...empty,accounts:[{id:'private-a',name:'Rekening pribadi ayah',type:'Bank',initial:900000,color:'#fff'}]};
+ const privateB={...empty,accounts:[{id:'private-b',name:'Rekening pribadi istri',type:'Bank',initial:700000,color:'#fff'}]};
+ const a=await contextFor(1366,900,privateA),b=await contextFor(390,844,privateB,'liquid-glass',false,wife);
+ const familyId='11111111-1111-4111-8111-111111111111',code='AAAAAA-BBBBBB-CCCCCC-DDDDDD';
+ let members=[],shared=structuredClone(empty),rev=0,privateWrites=0;
+ const pages=[[a.page,1366,user,privateA],[b.page,390,wife,privateB]];
+ for(const [p,w,u,personal] of pages){
+  await p.route('**/api/workspace',async route=>{if(route.request().method()==='PUT')privateWrites++;await route.fulfill({json:{data:personal,revision:1}})});
+  await p.route('**/api/family',async route=>{
+   let extra={};if(route.request().method()==='POST'){const x=route.request().postDataJSON();if(x.action==='create'&&u.id===user.id){members.push(user);extra={code}}if(x.action==='join'&&x.code===code)members.push(wife);if(x.action==='remove')members=members.filter(m=>m.id!==x.memberId)}
+   const family=members.some(m=>m.id===u.id)?{id:familyId,name:'Keluarga QA',owner:u.id===user.id,inviteExpiresAt:'2030-01-01'}:null;
+   await route.fulfill({json:{family,members:family?members.map(m=>({id:m.id,name:m.displayName,owner:m.id===user.id,contribution:0})):[],entries:[],goals:[],...extra}});
   });
-  await nav(page,width,'Akun');await page.getByRole('button',{name:'Buat keluarga',exact:true}).click();
-  let dialog=page.getByRole('dialog',{name:'Buat keluarga'});await dialog.getByLabel('Nama keluarga').fill('Keluarga dummy');await dialog.getByRole('button',{name:'Buat keluarga',exact:true}).click();
-  await page.getByLabel('Kode keluarga',{exact:true}).waitFor();assert.equal(await page.getByLabel('Kode keluarga',{exact:true}).inputValue(),code);
-  await nav(page,width,width<=760?'Beranda':'Ringkasan');
-  if(width<=760)await page.locator('.quick-actions').getByRole('button',{name:'Tabungan',exact:true}).click();else await nav(page,width,'Tabungan');await page.getByRole('button',{name:'Tabungan keluarga',exact:true}).click();
-  await page.getByRole('button',{name:'Setor',exact:true}).click();
-  dialog=page.getByRole('dialog',{name:'Catat setoran'});await dialog.getByLabel('Rekening sumber').selectOption('family-bank');await dialog.getByLabel('Nominal (Rp)').fill('200000');await dialog.getByRole('button',{name:'Catat setoran',exact:true}).click();await dialog.waitFor({state:'detached'});
-  await page.getByText('Catat setoran berhasil.',{exact:true}).waitFor();await noOverflow(page,'Keluarga '+width);
-  await nav(page,width,'Rekening');await page.locator('.account-total-amount').waitFor();assert((await page.locator('.account-total-amount').innerText()).includes('300.000'));
-  await nav(page,width,width<=760?'Beranda':'Ringkasan');
-  if(width<=760)await page.locator('.quick-actions').getByRole('button',{name:'Tabungan',exact:true}).click();else await nav(page,width,'Tabungan');
-  if(await page.getByRole('button',{name:'Tabungan keluarga',exact:true}).getAttribute('aria-pressed')!=='true')await page.getByRole('button',{name:'Tabungan keluarga',exact:true}).click();
-  await page.getByRole('button',{name:'Tarik',exact:true}).click();dialog=page.getByRole('dialog',{name:'Catat penarikan'});
-  await dialog.getByLabel('Rekening penerima').selectOption('family-bank');await dialog.getByLabel('Nominal (Rp)').fill('50000');await dialog.getByRole('button',{name:'Catat penarikan',exact:true}).click();await dialog.waitFor({state:'detached'});
-  await nav(page,width,'Rekening');assert((await page.locator('.account-total-amount').innerText()).includes('350.000'));
-  assert.equal(personalPut,0,'Family API owns the atomic personal save; no duplicate workspace PUT');assert.equal(goalAmount,150000);
-  await context.close();console.log('Family savings linked account balance '+width+' PASS');
+  await p.route('**/api/family-workspace*',async route=>{
+   if(!members.some(m=>m.id===u.id))return route.fulfill({status:403,json:{error:'Belum bergabung'}});
+   if(route.request().method()==='PUT'){const x=route.request().postDataJSON();assert.equal(new URL(route.request().url()).searchParams.get('familyId'),familyId);if(x.revision!==rev)return route.fulfill({status:409,json:{error:'Konflik'}});shared=x.data;rev++;return route.fulfill({json:{revision:rev,notificationCount:0}})}
+   await route.fulfill({json:{data:shared,revision:rev,family:{id:familyId,name:'Keluarga QA',owner:u.id===user.id}}});
+  });
+  await p.route('**/api/family-notifications*',route=>route.fulfill({json:{items:[]}}));
  }
+ const mode=async(p,name)=>{const btn=p.getByRole('group',{name:'Mode keuangan'}).getByRole('button',{name,exact:true});await btn.click();await p.getByRole('group',{name:'Mode keuangan'}).getByRole('button',{name,exact:true}).waitFor();await p.waitForFunction(n=>document.querySelector('.workspace-mode-switch button[aria-pressed=true]')?.textContent?.trim()===n,name,{timeout:15000})};
+ const saveFamily=async(p,dialog)=>{const ack=p.waitForResponse(r=>r.request().method()==='PUT'&&new URL(r.url()).pathname==='/api/family-workspace'&&r.status()===200);await dialog.getByRole('button',{name:'Simpan',exact:true}).click();await ack;await dialog.waitFor({state:'detached'});const notice=p.locator('.finora-release-notice');await notice.waitFor({timeout:10000});await notice.getByRole('button',{name:'Tutup pemberitahuan'}).click()};
+ await nav(a.page,1366,'Akun');await a.page.getByRole('button',{name:'Buat keluarga',exact:true}).click();
+ let d=a.page.getByRole('dialog',{name:'Buat keluarga'});await d.getByLabel('Nama keluarga').fill('Keluarga QA');await d.getByRole('button',{name:'Buat keluarga',exact:true}).click();
+ await a.page.getByLabel('Kode keluarga',{exact:true}).waitFor();assert.equal(await a.page.getByLabel('Kode keluarga',{exact:true}).inputValue(),code);
+ await nav(b.page,390,'Akun');await b.page.getByRole('button',{name:'Gabung keluarga',exact:true}).click();d=b.page.getByRole('dialog',{name:'Gabung keluarga'});await d.getByLabel('Kode keluarga').fill(code);await d.getByRole('button',{name:'Gabung keluarga',exact:true}).click();await d.waitFor({state:'detached'});
+ await mode(a.page,'Keluarga');await mode(b.page,'Keluarga');
+ for(const [p,w] of pages){await p.getByRole('heading',{name:'Keuangan keluarga',exact:true}).waitFor();await noOverflow(p,'Family mode '+w)}
+ await nav(a.page,1366,'Rekening');await a.page.getByRole('button',{name:'Rekening baru',exact:true}).click();d=a.page.getByRole('dialog',{name:'Tambah rekening'});await d.getByLabel('Nama',{exact:true}).fill('Bank bersama QA');await d.getByLabel('Saldo rekening saat ini (Rp)',{exact:true}).fill('1000000');await saveFamily(a.page,d);
+ // No reload: member's home receives new account total through background sync.
+ await b.page.bringToFront();await b.page.waitForFunction(()=>document.querySelector('.home-balance-value')?.textContent==='Rp1.000.000',null,{timeout:15000});
+ await nav(b.page,390,'Scan');await b.page.locator('.manual-actions').getByRole('button',{name:'Pengeluaran',exact:true}).click();d=b.page.getByRole('dialog',{name:'Tambah transaksi'});await d.getByLabel('Nama',{exact:true}).fill('Belanja dapur QA');await d.getByLabel('Nominal (Rp)',{exact:true}).fill('150000');await saveFamily(b.page,d);
+ await a.page.bringToFront();await a.page.waitForFunction(()=>document.querySelector('.account-total-amount')?.textContent==='Rp850.000',null,{timeout:15000});
+ await nav(b.page,390,'Beranda');assert.equal(await b.page.locator('.home-balance-value').innerText(),'Rp850.000');
+ await b.page.locator('.quick-actions').getByRole('button',{name:'Tabungan',exact:true}).click();await b.page.getByRole('button',{name:'Tambah',exact:true}).waitFor();
+ await nav(a.page,1366,'Tabungan');await a.page.getByRole('button',{name:'Tambah',exact:true}).waitFor();
+ // Private data remains untouched on both devices.
+ await mode(a.page,'Pribadi');await mode(b.page,'Pribadi');assert.equal(await a.page.locator('.home-balance-value').innerText(),'Rp900.000');assert.equal(await b.page.locator('.home-balance-value').innerText(),'Rp700.000');assert.equal(privateWrites,0);
+ await mode(b.page,'Keluarga');await b.page.waitForFunction(()=>document.querySelector('.home-balance-value')?.textContent==='Rp850.000');
+ // Revocation clears the family view and restores the private workspace.
+ members=members.filter(m=>m.id!==wife.id);await b.page.bringToFront();await b.page.waitForFunction(()=>document.querySelector('.workspace-mode-switch button[aria-pressed=true]')?.textContent?.trim()==='Pribadi',null,{timeout:15000});assert.equal(await b.page.locator('.home-balance-value').innerText(),'Rp700.000');
+ await a.context.close();await b.context.close();console.log('Family shared workspace — two independent users, automatic sync, isolated personal balances, revoked access PASS');
  // Actual Chromium service-worker integration, isolated from accounts.
  const pwaContext=await browser.newContext({serviceWorkers:'allow',reducedMotion:'reduce'});
  const pwa=await pwaContext.newPage();

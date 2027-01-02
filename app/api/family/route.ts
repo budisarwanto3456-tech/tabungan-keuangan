@@ -14,6 +14,7 @@ async function handler(req:NextRequest,write:boolean){
   if(write){
    const raw=await req.text();if(raw.length>8192)return json({error:'Permintaan terlalu besar.'},413);
    try{body=JSON.parse(raw)}catch{return json({error:'Data tidak valid.'},400)}
+   if(['goal-create','goal-edit','deposit','withdraw'].includes(body?.action))return json({error:'Gunakan mode Keluarga untuk mengelola semua tabungan bersama. Muat ulang Finora.'},409);
    if(['join','create','rotate'].includes(body?.action)&&!await throttle('family:'+body.action+':'+user.id,pool))return json({error:'Terlalu banyak percobaan. Coba lagi dalam 15 menit.'},429);
   }
   const c=await pool.connect();

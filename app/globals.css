@@ -8,3 +8,10 @@
 
 /* Separate native camera and gallery capture controls */
 .ocr-source-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.ocr-source-grid .ocr-upload{min-width:0;min-height:118px;margin:0;padding:16px 8px;gap:6px;transition:border-color .15s,background .15s}.ocr-source-grid .ocr-upload strong{font-size:13px;line-height:1.35}.ocr-source-grid .ocr-upload small{font-size:11px;line-height:1.3}.ocr-source-grid .ocr-camera{border-style:solid;border-color:#24896a;background:rgba(36,137,106,.09);color:inherit}.ocr-source-grid .ocr-camera>svg{color:#24896a}.dark .ocr-source-grid .ocr-camera>svg{color:#6cd5ac}.ocr-source-grid .ocr-upload:hover:not(.ocr-disabled){border-color:#24896a;background:rgba(36,137,106,.06)}.ocr-source-grid .ocr-disabled{opacity:.55;cursor:not-allowed}.ocr-source-grid .ocr-disabled input{cursor:not-allowed}.ocr-source-note{margin-top:9px}.ocr-filename{display:flex;align-items:center;gap:6px;font-size:12px;margin:10px 0}.ocr-filename span{min-width:0;overflow-wrap:anywhere}@media(max-width:350px){.ocr-source-grid{grid-template-columns:1fr}.ocr-source-grid .ocr-upload{min-height:96px}}
+
+
+/* Mode selector shares the app's native button styling in both themes. */
+.workspace-mode-switch{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+.workspace-mode-switch>.btn{min-height:38px;justify-content:center;display:inline-flex;align-items:center;gap:7px}
+.workspace-mode-name{font-size:12px;color:var(--muted);overflow-wrap:anywhere;max-width:100%}
+@media(max-width:760px){.workspace-mode-switch{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:12px}.workspace-mode-switch .workspace-mode-name{grid-column:1/-1;padding-left:3px}.workspace-mode-switch>.btn{width:100%}}
