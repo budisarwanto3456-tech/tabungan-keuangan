@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {ensureFamilySchema,FAMILY_SCHEMA_SQL,familySchemaReady} from '../lib/family-schema.ts';
-import {sharedWorkspace,SHARED_SCHEMA_SQL,emptyShared} from '../lib/family-workspace.ts';
+import {sharedWorkspace,SHARED_SCHEMA_SQL,emptyShared,mutateSharedFamily,canImportPersonal} from '../lib/family-workspace.ts';
 import {familyInbox} from '../lib/family-notifications.ts';
 import {financialDay,mergeWorkspace,balances,validateWorkspace} from '../lib/financial.ts';
 import {inviteHash,mutateFamily,familySnapshot,FamilyError} from '../lib/family-savings.ts';
@@ -23,8 +23,8 @@ test('dummy PostgreSQL family lifecycle and isolation',{skip:!process.env.FINORA
  const run=async(user,body)=>{
   const c=await pool.connect();
   try{await c.query('BEGIN');const q=async(sql,params=[])=>(await c.query(sql,params)).rows;
-   const result=body?await mutateFamily(q,user,body):{};
-   const snapshot=await familySnapshot(q,user);await c.query('COMMIT');return {...snapshot,...result};
+   const result=body?await mutateSharedFamily(q,user,body):{};
+   const snapshot=await familySnapshot(q,user);snapshot.canImportPersonal=await canImportPersonal(q,snapshot);await c.query('COMMIT');return {...snapshot,...result};
   }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
  };
  const denied=(promise,status)=>assert.rejects(promise,e=>e instanceof FamilyError&&e.status===status);
@@ -138,5 +138,45 @@ test('dummy PostgreSQL family lifecycle and isolation',{skip:!process.env.FINORA
   await denied(run(owner,{action:'leave',familyId}),403);
   const personal=await pool.query('SELECT count(*)::int AS n FROM finora_transactions');
   assert.equal(personal.rows[0].n,2);
+  // Import every financial module for newly created and existing pristine families.
+  const people=Array.from({length:4},(_,i)=>({id:randomUUID(),displayName:'Import QA '+i}));
+  for(const u of people){
+   await pool.query('INSERT INTO finora_users(id,email,password_hash,display_name) VALUES($1,$2,$3,$4)',[u.id,u.id+'@example.invalid','dummy',u.displayName]);
+   await pool.query('INSERT INTO finora_workspaces(user_id) VALUES($1)',[u.id]);
+  }
+  const source={accounts:[{id:'bank-1',name:'Bank dummy',initial:1000000,type:'Bank',color:'#fff'},{id:'cash-1',name:'Tunai dummy',initial:100000,type:'Cash',color:'#fff'}],
+   tx:[{id:'tx-1',name:'Belanja dummy',type:'expense',amount:100000,account:'bank-1',category:'Belanja',date:day,detail:'Rincian asli',time:'11:23:45'},{id:'tx-2',name:'Transfer dummy',type:'transfer',amount:50000,account:'bank-1',to:'cash-1',category:'Transfer',date:day}],
+   goals:[{id:'g-1',name:'Dana darurat',amount:100000,target:500000}],budgets:[{id:'b-1',name:'Belanja',amount:250000}],debts:[{id:'d-1',name:'Utang dummy',amount:10000,category:'Utang',date:day}],assets:[{id:'a-1',name:'Aset dummy',amount:60000}],events:[{id:'e-1',name:'Tagihan dummy',amount:50000,category:'Tagihan',date:day}],wish:[{id:'w-1',name:'Wishlist dummy',amount:150000,date:day}]};
+  const tables={accounts:'finora_accounts',tx:'finora_transactions',goals:'finora_goals',budgets:'finora_budgets',debts:'finora_debts',assets:'finora_assets',events:'finora_events',wish:'finora_wishlist'};
+  for(const u of [people[0],people[2]])for(const k of Object.keys(tables))for(const [i,r] of source[k].entries())await pool.query('INSERT INTO '+tables[k]+' (user_id,record_id,position,payload) VALUES($1,$2,$3,$4)',[u.id,r.id,i,JSON.stringify(r)]);
+  // An unrelated member's private record must never be copied.
+  await pool.query('INSERT INTO finora_accounts(user_id,record_id,position,payload) VALUES($1,$2,0,$3)',[people[1].id,'member-private',JSON.stringify({id:'member-private',name:'Private member',initial:999999,type:'Bank',color:'#fff'})]);
+  const original=await pool.query('SELECT revision,user_id FROM finora_workspaces ORDER BY user_id');
+  const snapshots=async()=>Promise.all(Object.keys(tables).map(k=>pool.query('SELECT user_id,record_id,position,payload FROM '+tables[k]+' ORDER BY user_id,record_id').then(r=>r.rows)));
+  const originals=await snapshots();
+  const seeded=await run(people[0],{action:'create',name:'Copy on create',confirmImport:true});
+  assert.equal(seeded.canImportPersonal,false);await run(people[1],{action:'join',code:seeded.code});
+  const seededMember=await shared(people[1],seeded.family.id);assert.deepEqual(seededMember.data,source);assert.equal(seededMember.revision,1);
+  assert.equal([...balances(seededMember.data).values()].reduce((a,b)=>a+b),1000000);
+  await denied(run(people[0],{action:'import-personal',familyId:seeded.family.id,confirmImport:true}),409);
+  await denied(run(people[1],{action:'import-personal',familyId:seeded.family.id,confirmImport:true}),403);
+  await denied(run(people[2],{action:'import-personal',familyId:seeded.family.id,confirmImport:true}),403);
+  const legacy=await run(people[2],{action:'create',name:'Existing empty family'});
+  assert.equal(legacy.canImportPersonal,true);await run(people[3],{action:'join',code:legacy.code});
+  assert.deepEqual((await shared(people[3],legacy.family.id)).data,emptyShared());
+  await denied(run(people[2],{action:'import-personal',familyId:legacy.family.id}),400);
+  const attempts=await Promise.allSettled([run(people[2],{action:'import-personal',familyId:legacy.family.id,confirmImport:true}),run(people[2],{action:'import-personal',familyId:legacy.family.id,confirmImport:true})]);
+  assert.equal(attempts.filter(r=>r.status==='fulfilled').length,1);
+  assert.equal((await shared(people[3],legacy.family.id)).revision,1);
+  assert.deepEqual((await shared(people[3],legacy.family.id)).data,source);
+  assert.deepEqual(await snapshots(),originals,'Import never modifies any personal table');
+  assert.deepEqual((await pool.query('SELECT revision,user_id FROM finora_workspaces ORDER BY user_id')).rows,original.rows);
+  // Changes to the family after import never change private accounts.
+  const familyEdit=structuredClone(source);familyEdit.tx[0].amount=150000;
+  await shared(people[3],legacy.family.id,{data:familyEdit,revision:1});
+  assert.deepEqual(await snapshots(),originals);
+  // Existing nonempty family was never overwritten.
+  await denied(run(owner,{action:'import-personal',familyId,confirmImport:true}),409);
+
  }finally{await pool.end()}
 });

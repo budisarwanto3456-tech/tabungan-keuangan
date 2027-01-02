@@ -1,5 +1,5 @@
 import {MODULE_KEYS,validateWorkspace,financialDay} from './financial.ts';
-import {FamilyError,type Query,type FamilyUser} from './family-savings.ts';
+import {FamilyError,mutateFamily,familySnapshot,personalWorkspace,type Query,type FamilyUser,type FamilySnapshot} from './family-savings.ts';
 export type SharedData=Record<(typeof MODULE_KEYS)[number],any[]>;
 export const SHARED_SCHEMA_SQL=`CREATE TABLE IF NOT EXISTS finora_family_workspaces (
  family_id uuid PRIMARY KEY REFERENCES finora_families(id) ON DELETE RESTRICT,
@@ -51,4 +51,48 @@ export async function sharedWorkspace(q:Query,user:FamilyUser,expectedFamily?:st
   [current]=await q('UPDATE finora_family_workspaces SET revision=revision+1,data=$2::jsonb,updated_by=$3,updated_at=now() WHERE family_id=$1 RETURNING revision,data',[family.id,JSON.stringify(write.data),user.id]);
  }
  return {data:current.data,revision:current.revision,family:{id:family.id,name:family.name,owner:family.owner_id===user.id}};
+}
+
+
+// A family can be seeded only before its first write, and never over existing records.
+// The revision increments even when the source is empty, making the import one-time.
+const isPristine=(workspace:{data:SharedData;revision:number})=>workspace.revision===0&&MODULE_KEYS.every(k=>Array.isArray(workspace.data[k])&&workspace.data[k].length===0);
+export async function canImportPersonal(q:Query,snapshot:FamilySnapshot):Promise<boolean>{
+ const f=snapshot.family;
+ if(!f?.owner)return false;
+ const [exists]=await q("SELECT to_regclass('finora_family_workspaces') IS NOT NULL AS ready");
+ if(exists?.ready){
+  const [w]=await q('SELECT revision,data FROM finora_family_workspaces WHERE family_id=$1',[f.id]);
+  if(w)return isPristine(w);
+ }
+ // A legacy family with savings must keep its own records.
+ return !(await q('SELECT 1 FROM finora_family_goals WHERE family_id=$1 LIMIT 1',[f.id])).length;
+}
+export async function importPersonalIntoFamily(q:Query,user:FamilyUser,familyId:string){
+ const current=await sharedWorkspace(q,user,familyId);
+ if(!current.family.owner)throw new FamilyError('Hanya kepala keluarga yang dapat menyalin data pribadi.',403);
+ if(!isPristine(current))throw new FamilyError('Keluarga sudah memiliki riwayat atau pernah diimpor. Data keluarga tidak akan ditimpa.',409);
+ // Personal writes lock this same revision row; only the authenticated owner's
+ // confirmed snapshot is copied. No personal table is modified.
+ const {data}=await personalWorkspace(q,user.id);
+ const error=validateWorkspace(data,data,financialDay());
+ if(error)throw new FamilyError('Data pribadi perlu diperiksa sebelum diimpor: '+error,409);
+ if(JSON.stringify(data).length>950000)throw new FamilyError('Data pribadi terlalu besar untuk disalin sekaligus.',413);
+ const [saved]=await q('UPDATE finora_family_workspaces SET revision=revision+1,data=$2::jsonb,updated_by=$3,updated_at=now() WHERE family_id=$1 AND revision=0 RETURNING revision',[familyId,JSON.stringify(data),user.id]);
+ if(!saved)throw new FamilyError('Data keluarga sudah berubah. Muat ulang sebelum mencoba lagi.',409);
+}
+// Keep creation and optional import in the same transaction (no half-created family).
+export async function mutateSharedFamily(q:Query,user:FamilyUser,body:any){
+ if(body?.action==='import-personal'){
+  if(body.confirmImport!==true||typeof body.familyId!=='string'||!body.familyId)throw new FamilyError('Konfirmasi penyalinan data pribadi diperlukan.',400);
+  await importPersonalIntoFamily(q,user,body.familyId);
+  return {};
+ }
+ const result=await mutateFamily(q,user,body);
+ if(body?.action==='create'&&body.confirmImport===true){
+  const f=(await familySnapshot(q,user)).family;
+  if(!f)throw new FamilyError('Keluarga belum tersedia.',409);
+  await importPersonalIntoFamily(q,user,f.id);
+ }
+ return result;
 }
