@@ -37,6 +37,11 @@ type Tx={id:string;name:string;detail?:string;type:'income'|'expense'|'transfer'
 type Item={id:string;name:string;amount:number;target?:number;date?:string;category?:string};
 type FamilyContext={id:string;name:string;owner:boolean};
 type WorkspaceScope='personal'|'family';
+// Only a mode preference (not financial records) is persisted, scoped to the signed-in account.
+const modeKey=(userId:string)=>'finora-workspace-mode-v1:'+userId;
+function savedFamily(userId:string):string|null{try{const v=localStorage.getItem(modeKey(userId));return v&&/^[0-9a-f-]{36}$/i.test(v)?v:null}catch{return null}}
+function rememberMode(userId:string,familyId?:string){try{if(familyId)localStorage.setItem(modeKey(userId),familyId);else localStorage.removeItem(modeKey(userId))}catch{}}
+
 type Data={accounts:Account[];tx:Tx[];goals:Item[];budgets:Item[];debts:Item[];assets:Item[];events:Item[];wish:Item[]};
 const PENDING_NOTIFICATION='finora-notification-pending-v1';
 function clearAppQuery(key:string){const url=new URL(window.location.href);url.searchParams.delete(key);history.replaceState(null,'','/app'+url.search+url.hash)}
@@ -117,13 +122,31 @@ function App(){
  const serializedData=useMemo(()=>JSON.stringify(data),[data]);
  const dirty=!!cloudUser&&!showLogin&&!scopeBlocked&&serializedData!==cloudSaved;
  const syncContext=useRef({scope,familyId:family?.id,revision:cloudRev,saved:cloudSaved,busy:cloudBusy,modal,dirty,userId:cloudUser?.id});syncContext.current={scope,familyId:family?.id,revision:cloudRev,saved:cloudSaved,busy:cloudBusy,modal,dirty,userId:cloudUser?.id};
- useEffect(()=>{let active=true;const init=async()=>{try{const x=await cloudRequest('/api/auth');if(!active)return;setCloudConfigured(!!x.configured);setEmailOtpReady(!!x.emailOtpReady);if(x.user){setCloudUser(x.user);const result=new URLSearchParams(location.search).get('authResult');if(result&&result!=='signedin'){setPage('Akun');setCloudMsg(result==='linked'?'Akun berhasil dihubungkan.':result==='conflict'?'Akun provider sudah terhubung.':'Verifikasi tidak berhasil. Coba lagi.');clearAppQuery('authResult')}else if(result==='signedin'){clearAppQuery('authResult')}const w=await cloudRequest('/api/workspace');if(!active)return;applyCloud(w);setShowLogin(false)}else{const result=new URLSearchParams(location.search).get('authResult');if(result){setCloudMsg(result==='existing-email'||result==='unlinked'?'Email sudah terdaftar. Masuk dengan metode sebelumnya, lalu hubungkan akun dari Pengaturan.':result==='email-required'?'Gunakan akun provider dengan email utama terverifikasi.':result==='registration-closed'?'Pendaftaran baru sedang ditutup.':result==='verify-email'?'Masuk sekali dengan email dan kata sandi untuk memverifikasi alamat email akunmu.':'Verifikasi tidak berhasil. Coba lagi dengan kata sandi.');clearAppQuery('authResult')}}}catch(e){if(active)setCloudMsg('Tidak dapat memuat akun. Periksa koneksi dan coba lagi.')}finally{if(active)setAuthChecked(true)}};setOnboard(localStorage.getItem('finora-onboarded-v1')!=='1');void init();return()=>{active=false}},[]);
+ useEffect(()=>{let active=true;const init=async()=>{try{const x=await cloudRequest('/api/auth');if(!active)return;setCloudConfigured(!!x.configured);setEmailOtpReady(!!x.emailOtpReady);if(x.user){setCloudUser(x.user);const result=new URLSearchParams(location.search).get('authResult');if(result&&result!=='signedin'){setPage('Akun');setCloudMsg(result==='linked'?'Akun berhasil dihubungkan.':result==='conflict'?'Akun provider sudah terhubung.':'Verifikasi tidak berhasil. Coba lagi.');clearAppQuery('authResult')}else if(result==='signedin'){clearAppQuery('authResult')}await restoreWorkspace(x.user.id,()=>active);if(!active)return;setShowLogin(false)}else{const result=new URLSearchParams(location.search).get('authResult');if(result){setCloudMsg(result==='existing-email'||result==='unlinked'?'Email sudah terdaftar. Masuk dengan metode sebelumnya, lalu hubungkan akun dari Pengaturan.':result==='email-required'?'Gunakan akun provider dengan email utama terverifikasi.':result==='registration-closed'?'Pendaftaran baru sedang ditutup.':result==='verify-email'?'Masuk sekali dengan email dan kata sandi untuk memverifikasi alamat email akunmu.':'Verifikasi tidak berhasil. Coba lagi dengan kata sandi.');clearAppQuery('authResult')}}}catch(e){if(active)setCloudMsg('Tidak dapat memuat akun. Periksa koneksi dan coba lagi.')}finally{if(active)setAuthChecked(true)}};setOnboard(localStorage.getItem('finora-onboarded-v1')!=='1');void init();return()=>{active=false}},[]);
  useEffect(()=>{if(!dirty)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[dirty]);
  const cloudRequest=async(path:string,method='GET',body?:unknown)=>{const r=await fetch(path,{method,cache:'no-store',signal:method==='GET'&&(path==='/api/auth'||path==='/api/workspace'||path.startsWith('/api/family-workspace'))&&typeof AbortSignal.timeout==='function'?AbortSignal.timeout(20000):undefined,headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});const j=await r.json();if(!r.ok)throw Object.assign(new Error(j.error||'Koneksi gagal. Coba lagi.'),{status:r.status});return j};
  const applyCloud=(x:any)=>{retryCount.current=0;dataRef.current=x.data;setData(x.data);setCloudRev(x.revision);setCloudSaved(JSON.stringify(x.data));setSaveFailure('')};
- const cloudAction=async(action:string,extra:Record<string,unknown>={})=>{if(cloudBusy||scopeLock.current)return;setCloudBusy(true);setCloudMsg('');try{if(action==='logout'){if(dirty&&!confirm('Keluar tanpa menyimpan perubahan terakhir?'))return;const pushEndpoint=cloudUser?await disconnectNotificationDevice(cloudUser.id):undefined;await cloudRequest('/api/auth','POST',{action,pushEndpoint});forgetNotification();setFeedback(null);setRecoveryMessage('');scopeEpoch.current++;setScope('personal');setFamily(null);setScopeBlocked(false);setScopeMsg('');setCloudUser(null);setShowLogin(true);setData(empty());setCloudSaved('');setCloudRev(0);setSaveFailure('');setPage('Overview');setModal(null);setForm({});setEdit(null);setPassword('');setAuthStage('credentials');setEmailChallenge(null);setOnboard(false)}else{const j=await cloudRequest('/api/auth','POST',{action,email,password,...extra});setPassword('');if(j.challenge){setEmailChallenge(j.challenge);setAuthStage('otp');return}if(j.reset){setEmailChallenge(null);setRegister(false);setAuthStage('reset-done');return}if(!j.user)throw Error('Akun belum dapat dimuat.');setEmailChallenge(null);setAuthStage('credentials');setCloudUser(j.user);setCloudConfigured(true);applyCloud(await cloudRequest('/api/workspace'));setShowLogin(false);setPage(p=>p==='Notifications'?p:'Overview')}}catch(e){if(action==='logout'&&cloudUser)pushDevice.resume(cloudUser.id);setCloudMsg((e as Error).message)}finally{setCloudBusy(false)}};
+ // Restore only after server authentication and re-check membership for the exact saved family.
+ const restoreWorkspace=async(userId:string,isActive=()=>true)=>{
+  const id=savedFamily(userId);
+  if(id){
+   try{
+    const w=await cloudRequest('/api/family-workspace?familyId='+encodeURIComponent(id));
+    if(!isActive())return;
+    if(w.family?.id!==id)throw Object.assign(new Error('Akses keluarga berubah.'),{status:403});
+    applyCloud(w);setScope('family');setFamily(w.family);setScopeBlocked(false);setScopeMsg('');return;
+   }catch(e){
+    if(!isActive())return;
+    if((e as any).status===403){rememberMode(userId);setScopeMsg('Akses keluarga sudah berakhir. Kamu kembali ke mode pribadi.')}
+    else setScopeMsg('Mode keluarga belum dapat dimuat. Kamu sementara berada di mode pribadi; pilih Keluarga di Akun untuk mencoba lagi.');
+   }
+  }else if(isActive())setScopeMsg('');
+  const w=await cloudRequest('/api/workspace');if(!isActive())return;
+  applyCloud(w);setScope('personal');setFamily(null);setScopeBlocked(false);
+ };
+ const cloudAction=async(action:string,extra:Record<string,unknown>={})=>{if(cloudBusy||scopeLock.current)return;setCloudBusy(true);setCloudMsg('');try{if(action==='logout'){if(dirty&&!confirm('Keluar tanpa menyimpan perubahan terakhir?'))return;const pushEndpoint=cloudUser?await disconnectNotificationDevice(cloudUser.id):undefined;await cloudRequest('/api/auth','POST',{action,pushEndpoint});forgetNotification();setFeedback(null);setRecoveryMessage('');scopeEpoch.current++;setScope('personal');setFamily(null);setScopeBlocked(false);setScopeMsg('');setCloudUser(null);setShowLogin(true);setData(empty());setCloudSaved('');setCloudRev(0);setSaveFailure('');setPage('Overview');setModal(null);setForm({});setEdit(null);setPassword('');setAuthStage('credentials');setEmailChallenge(null);setOnboard(false)}else{const j=await cloudRequest('/api/auth','POST',{action,email,password,...extra});setPassword('');if(j.challenge){setEmailChallenge(j.challenge);setAuthStage('otp');return}if(j.reset){setEmailChallenge(null);setRegister(false);setAuthStage('reset-done');return}if(!j.user)throw Error('Akun belum dapat dimuat.');setEmailChallenge(null);setAuthStage('credentials');setCloudUser(j.user);setCloudConfigured(true);await restoreWorkspace(j.user.id);setShowLogin(false);setPage(p=>p==='Notifications'?p:'Overview')}}catch(e){if(action==='logout'&&cloudUser)pushDevice.resume(cloudUser.id);setCloudMsg((e as Error).message)}finally{setCloudBusy(false)}};
  const revokeFamily=()=>{
-  scopeEpoch.current++;setScopeBlocked(true);setScope('personal');setFamily(null);setScopeMsg('Akses keluarga sudah berakhir. Data keluarga tidak lagi tersedia.');
+  scopeEpoch.current++;if(cloudUser)rememberMode(cloudUser.id);setScopeBlocked(true);setScope('personal');setFamily(null);setScopeMsg('Akses keluarga sudah berakhir. Data keluarga tidak lagi tersedia.');
   const blank=empty();dataRef.current=blank;setData(blank);setCloudSaved(JSON.stringify(blank));setCloudRev(0);setModal(null);setEdit(null);setForm({});setFeedback(null);setRecoveryMessage('');
  };
  const switchScope=async(next:WorkspaceScope,force=false)=>{
@@ -132,7 +155,7 @@ function App(){
   try{
    const result=await cloudRequest(next==='family'?'/api/family-workspace':'/api/workspace');
    if(next==='family'&&!result.family?.id)throw new Error('Ruang keluarga belum tersedia.');
-   applyCloud(result);setScope(next);setFamily(next==='family'?result.family:null);setScopeBlocked(false);if(force)setScopeMsg('Akses keluarga berakhir. Kamu kembali ke keuangan pribadi.');
+   applyCloud(result);setScope(next);setFamily(next==='family'?result.family:null);rememberMode(cloudUser.id,next==='family'?result.family.id:undefined);setScopeBlocked(false);if(force)setScopeMsg('Akses keluarga berakhir. Kamu kembali ke keuangan pribadi.');
    setModal(null);setEdit(null);setForm({});setQuery('');setFilter('all');setTxPage(0);setMenu(false);setPage('Overview');window.scrollTo(0,0);
   }catch(e){
    if(next==='family'&&(e as any).status===403){setPage('Akun');setScopeMsg('Buat keluarga atau masukkan kode undangan di Pengaturan Keluarga.')}

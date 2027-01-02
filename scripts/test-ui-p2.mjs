@@ -269,7 +269,7 @@ try{
  }
  // Same full workspace for owner + member, isolated from private data.
  const wife={id:'wife-ui-test',email:'wife@example.invalid',displayName:'Istri QA'};
- const privateA={...empty,accounts:[{id:'private-a',name:'Rekening pribadi ayah',type:'Bank',initial:900000,color:'#fff'}]};
+ const privateA={...empty,accounts:[{id:'private-a',name:'Rekening pribadi ayah',type:'Bank',initial:1000000,color:'#fff'}],tx:[{id:'history-a',name:'Belanja lama QA',detail:'Rincian lama QA',type:'expense',amount:100000,account:'private-a',category:'Belanja',date:'2026-12-30'}]};
  const privateB={...empty,accounts:[{id:'private-b',name:'Rekening pribadi istri',type:'Bank',initial:700000,color:'#fff'}]};
  const a=await contextFor(1366,900,privateA),b=await contextFor(390,844,privateB,'liquid-glass',false,wife);
  const familyId='11111111-1111-4111-8111-111111111111',code='AAAAAA-BBBBBB-CCCCCC-DDDDDD';
@@ -278,9 +278,9 @@ try{
  for(const [p,w,u,personal] of pages){
   await p.route('**/api/workspace',async route=>{if(route.request().method()==='PUT')privateWrites++;await route.fulfill({json:{data:personal,revision:1}})});
   await p.route('**/api/family',async route=>{
-   let extra={};if(route.request().method()==='POST'){const x=route.request().postDataJSON();if(x.action==='create'&&u.id===user.id){members.push(user);extra={code}}if(x.action==='join'&&x.code===code)members.push(wife);if(x.action==='remove')members=members.filter(m=>m.id!==x.memberId)}
+   let extra={};if(route.request().method()==='POST'){const x=route.request().postDataJSON();if(x.action==='create'&&u.id===user.id){members.push(user);if(x.confirmImport){shared=structuredClone(privateA);rev=1}extra={code}}if(x.action==='join'&&x.code===code)members.push(wife);if(x.action==='import-personal'&&u.id===user.id&&x.confirmImport&&rev===0){shared=structuredClone(privateA);rev=1}if(x.action==='remove')members=members.filter(m=>m.id!==x.memberId)}
    const family=members.some(m=>m.id===u.id)?{id:familyId,name:'Keluarga QA',owner:u.id===user.id,inviteExpiresAt:'2030-01-01'}:null;
-   await route.fulfill({json:{family,members:family?members.map(m=>({id:m.id,name:m.displayName,owner:m.id===user.id,contribution:0})):[],entries:[],goals:[],...extra}});
+   await route.fulfill({json:{family,members:family?members.map(m=>({id:m.id,name:m.displayName,owner:m.id===user.id,contribution:0})):[],entries:[],goals:[],canImportPersonal:!!family?.owner&&rev===0,...extra}});
   });
   await p.route('**/api/family-workspace*',async route=>{
    if(!members.some(m=>m.id===u.id))return route.fulfill({status:403,json:{error:'Belum bergabung'}});
@@ -292,24 +292,33 @@ try{
  const mode=async(p,name)=>{const w=pages.find(([page])=>page===p)[1];if(!await p.getByRole('group',{name:'Mode keuangan'}).count())await nav(p,w,'Akun');const group=p.getByRole('group',{name:'Mode keuangan'});await group.waitFor();assert.equal(await group.getByRole('button').count(),2);const btn=group.getByRole('button',{name,exact:true});await btn.click();await p.getByRole('heading',{name:name==='Keluarga'?'Keuangan keluarga':'Keuangan saya',exact:true}).waitFor();assert.equal(await group.count(),0,'Mode buttons are restricted to Akun');};
  const saveFamily=async(p,dialog)=>{const ack=p.waitForResponse(r=>r.request().method()==='PUT'&&new URL(r.url()).pathname==='/api/family-workspace'&&r.status()===200);await dialog.getByRole('button',{name:'Simpan',exact:true}).click();await ack;await dialog.waitFor({state:'detached'});const notice=p.locator('.finora-release-notice');await notice.waitFor({timeout:10000});await notice.getByRole('button',{name:'Tutup pemberitahuan'}).click()};
  await nav(a.page,1366,'Akun');await a.page.getByRole('button',{name:'Buat keluarga',exact:true}).click();
- let d=a.page.getByRole('dialog',{name:'Buat keluarga'});await d.getByLabel('Nama keluarga').fill('Keluarga QA');await d.getByRole('button',{name:'Buat keluarga',exact:true}).click();
+ let d=a.page.getByRole('dialog',{name:'Buat keluarga'});await d.getByLabel('Nama keluarga').fill('Keluarga QA');await d.getByLabel('Saya setuju menyalin semua data pribadi ke keluarga').check();await d.getByLabel('Saya setuju menyalin semua data pribadi ke keluarga').uncheck();await d.getByRole('button',{name:'Buat keluarga',exact:true}).click();
  await a.page.getByLabel('Kode keluarga',{exact:true}).waitFor();assert.equal(await a.page.getByLabel('Kode keluarga',{exact:true}).inputValue(),code);
  await nav(b.page,390,'Akun');await b.page.getByRole('button',{name:'Gabung keluarga',exact:true}).click();d=b.page.getByRole('dialog',{name:'Gabung keluarga'});await d.getByLabel('Kode keluarga').fill(code);await d.getByRole('button',{name:'Gabung keluarga',exact:true}).click();await d.waitFor({state:'detached'});
- await mode(a.page,'Keluarga');await mode(b.page,'Keluarga');
+ // Existing empty family can be seeded by the owner after a member has joined.
+ await mode(b.page,'Keluarga');assert.equal(await b.page.locator('.home-balance-value').innerText(),'Rp0');
+ await a.page.getByRole('button',{name:'Salin data pribadi',exact:true}).click();
+ d=a.page.getByRole('dialog',{name:'Salin data pribadi'});assert.equal(await d.getByRole('button',{name:'Salin data pribadi',exact:true}).isEnabled(),false);
+ await d.getByLabel('Saya setuju menyalin semua data pribadi ke keluarga').check();await d.getByRole('button',{name:'Salin data pribadi',exact:true}).click();await d.waitFor({state:'detached'});
+ assert.equal(await a.page.getByRole('button',{name:'Salin data pribadi',exact:true}).count(),0);
+ await b.page.bringToFront();await b.page.waitForFunction(()=>document.querySelector('.home-balance-value')?.textContent==='Rp900.000',null,{timeout:15000});
+ await mode(a.page,'Keluarga');
+ for(const [p] of pages){assert.equal(await p.locator('.home-balance-value').innerText(),'Rp900.000');await p.reload();await p.getByRole('heading',{name:'Keuangan keluarga',exact:true}).waitFor();assert.equal(await p.locator('.home-balance-value').innerText(),'Rp900.000')}
+ assert.equal(shared.tx[0].detail,'Rincian lama QA');
  for(const [p,w] of pages){await p.getByRole('heading',{name:'Keuangan keluarga',exact:true}).waitFor();await noOverflow(p,'Family mode '+w);await nav(p,w,'Akun');const group=p.getByRole('group',{name:'Mode keuangan'});await group.waitFor();assert.equal(await group.getByRole('button',{name:'Keluarga',exact:true}).getAttribute('aria-pressed'),'true');assert.equal(await group.getByRole('button',{name:'Pribadi',exact:true}).getAttribute('aria-pressed'),'false');await noOverflow(p,'Mode account card '+w);await screenshot(p,'family-account-mode-'+w);await nav(p,w,w<=760?'Beranda':'Ringkasan');assert.equal(await group.count(),0)}
  await nav(a.page,1366,'Rekening');await a.page.getByRole('button',{name:'Rekening baru',exact:true}).click();d=a.page.getByRole('dialog',{name:'Tambah rekening'});await d.getByLabel('Nama',{exact:true}).fill('Bank bersama QA');await d.getByLabel('Saldo rekening saat ini (Rp)',{exact:true}).fill('1000000');await saveFamily(a.page,d);
  // No reload: member's home receives new account total through background sync.
- await b.page.bringToFront();await b.page.waitForFunction(()=>document.querySelector('.home-balance-value')?.textContent==='Rp1.000.000',null,{timeout:15000});
+ await b.page.bringToFront();await b.page.waitForFunction(()=>document.querySelector('.home-balance-value')?.textContent==='Rp1.900.000',null,{timeout:15000});
  await nav(b.page,390,'Scan');await b.page.locator('.manual-actions').getByRole('button',{name:'Pengeluaran',exact:true}).click();d=b.page.getByRole('dialog',{name:'Tambah transaksi'});await d.getByLabel('Nama',{exact:true}).fill('Belanja dapur QA');await d.getByLabel('Nominal (Rp)',{exact:true}).fill('150000');await saveFamily(b.page,d);
- await a.page.bringToFront();await a.page.waitForFunction(()=>document.querySelector('.account-total-amount')?.textContent==='Rp850.000',null,{timeout:15000});
- await nav(b.page,390,'Beranda');assert.equal(await b.page.locator('.home-balance-value').innerText(),'Rp850.000');
+ await a.page.bringToFront();await a.page.waitForFunction(()=>document.querySelector('.account-total-amount')?.textContent==='Rp1.750.000',null,{timeout:15000});
+ await nav(b.page,390,'Beranda');assert.equal(await b.page.locator('.home-balance-value').innerText(),'Rp1.750.000');
  await b.page.locator('.quick-actions').getByRole('button',{name:'Tabungan',exact:true}).click();await b.page.getByRole('button',{name:'Tambah',exact:true}).waitFor();
  await nav(a.page,1366,'Tabungan');await a.page.getByRole('button',{name:'Tambah',exact:true}).waitFor();
  // Private data remains untouched on both devices.
- await mode(a.page,'Pribadi');await mode(b.page,'Pribadi');assert.equal(await a.page.locator('.home-balance-value').innerText(),'Rp900.000');assert.equal(await b.page.locator('.home-balance-value').innerText(),'Rp700.000');assert.equal(privateWrites,0);
- await mode(b.page,'Keluarga');await b.page.waitForFunction(()=>document.querySelector('.home-balance-value')?.textContent==='Rp850.000');
+ await mode(a.page,'Pribadi');await mode(b.page,'Pribadi');assert.equal(await a.page.locator('.home-balance-value').innerText(),'Rp900.000');assert.equal(await b.page.locator('.home-balance-value').innerText(),'Rp700.000');assert.equal(privateWrites,0);await b.page.reload();await b.page.getByRole('heading',{name:'Keuangan saya',exact:true}).waitFor();assert.equal(await b.page.locator('.home-balance-value').innerText(),'Rp700.000');
+ await mode(b.page,'Keluarga');await b.page.waitForFunction(()=>document.querySelector('.home-balance-value')?.textContent==='Rp1.750.000');
  // Revocation clears the family view and restores the private workspace.
- members=members.filter(m=>m.id!==wife.id);await b.page.bringToFront();await b.page.getByRole('heading',{name:'Keuangan saya',exact:true}).waitFor({timeout:15000});assert.equal(await b.page.locator('.home-balance-value').innerText(),'Rp700.000');
+ members=members.filter(m=>m.id!==wife.id);await b.page.bringToFront();await b.page.getByRole('heading',{name:'Keuangan saya',exact:true}).waitFor({timeout:15000});assert.equal(await b.page.locator('.home-balance-value').innerText(),'Rp700.000');await b.page.reload();await b.page.getByRole('heading',{name:'Keuangan saya',exact:true}).waitFor();
  await a.context.close();await b.context.close();console.log('Family shared workspace — two independent users, automatic sync, isolated personal balances, revoked access PASS');
  // Actual Chromium service-worker integration, isolated from accounts.
  const pwaContext=await browser.newContext({serviceWorkers:'allow',reducedMotion:'reduce'});

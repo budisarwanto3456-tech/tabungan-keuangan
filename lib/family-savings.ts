@@ -27,6 +27,7 @@ export function inviteHash(code:unknown){
 function newInvite(){const raw=randomBytes(12).toString('hex').toUpperCase();return raw.match(/.{1,6}/g)!.join('-')}
 export type FamilySnapshot={
  family:null|{id:string;name:string;owner:boolean;inviteExpiresAt:string};
+ canImportPersonal?:boolean;
  members:{id:string;name:string;owner:boolean;contribution:number}[];
  goals:{id:string;name:string;target:number;amount:number}[];
  entries:{id:string;goalId:string;goalName:string;actorName:string;amount:number;note:string;createdAt:string}[];
@@ -41,7 +42,7 @@ export async function familySnapshot(q:Query,user:FamilyUser):Promise<FamilySnap
 }
 // Caller starts a transaction. The family row serializes all membership and ledger mutations.
 const workspaceTables={accounts:'finora_accounts',tx:'finora_transactions',goals:'finora_goals',budgets:'finora_budgets',debts:'finora_debts',assets:'finora_assets',events:'finora_events',wish:'finora_wishlist'} as const;
-async function personalWorkspace(q:Query,userId:string):Promise<PersonalWorkspace>{
+export async function personalWorkspace(q:Query,userId:string):Promise<PersonalWorkspace>{
  const [r]=await q('SELECT revision FROM finora_workspaces WHERE user_id=$1 FOR UPDATE',[userId]);
  if(!r)return fail('Ruang akun belum tersedia.',409);
  const data={} as PersonalWorkspace['data'];
